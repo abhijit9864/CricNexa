@@ -96,7 +96,7 @@ export default function TournamentsPage() {
   return (
     <DashboardShell
       title="Tournaments"
-      subtitle="Create and manage T10, T20, 30/40/50-over, or custom local cricket competitions."
+      subtitle="Create and manage T10, T20, 30/40/50-over, or custom cricket competitions."
       actions={
         <Button size="sm" onClick={() => setModalOpen(true)}>
           <Plus className="h-4 w-4" /> Create Tournament

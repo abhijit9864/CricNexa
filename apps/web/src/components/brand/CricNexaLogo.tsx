@@ -8,6 +8,7 @@ interface CricNexaLogoProps {
   size?: 'sm' | 'md' | 'lg';
   mode?: 'monogram' | 'wordmark';
   showTagline?: boolean;
+  showText?: boolean;
   className?: string;
 }
 
@@ -17,7 +18,7 @@ const WORDMARK_SRC = '/images/CricNexa%20Cricket%20Logo.png';
 /**
  * Displays the official CricNexa logos supplied by the project owner without
  * redesigning or altering them.
- * - `mode="monogram"` (default): renders the transparent CN monogram paired with CricNexa typography.
+ * - `mode="monogram"` (default): renders the transparent CN monogram with no background box or wordmark text.
  * - `mode="wordmark"`: renders the full horizontal burgundy CricNexa banner logo.
  */
 export function CricNexaLogo({
@@ -25,6 +26,7 @@ export function CricNexaLogo({
   size = 'md',
   mode = 'monogram',
   showTagline = false,
+  showText = false,
   className,
 }: CricNexaLogoProps) {
   const [imgFailed, setImgFailed] = useState(false);
@@ -58,33 +60,24 @@ export function CricNexaLogo({
               variant === 'dark' ? 'text-rose/80' : 'text-charcoal-light',
             )}
           >
-            The Future of Local Cricket
+            The Future of Cricket
           </span>
         )}
       </div>
     );
   }
 
-  const iconHeight = size === 'sm' ? 'h-7' : size === 'lg' ? 'h-12' : 'h-9';
+  const iconHeight = size === 'sm' ? 'h-12' : size === 'lg' ? 'h-16' : 'h-14';
 
   return (
     <div className={cn('inline-flex items-center gap-2 select-none', className)}>
       {!imgFailed ? (
-        <div
-          className={cn(
-            'inline-flex items-center justify-center shrink-0',
-            variant === 'light'
-              ? 'rounded-xl bg-[#3C0214] px-1.5 py-0.5 shadow-sm border border-burgundy/20'
-              : '',
-          )}
-        >
-          <img
-            src={MONOGRAM_SRC}
-            alt="CricNexa CN Monogram Logo"
-            className={cn('w-auto object-contain shrink-0', iconHeight)}
-            onError={() => setImgFailed(true)}
-          />
-        </div>
+        <img
+          src={MONOGRAM_SRC}
+          alt="CricNexa"
+          className={cn('w-auto object-contain shrink-0', iconHeight)}
+          onError={() => setImgFailed(true)}
+        />
       ) : (
         <div
           className={cn(
@@ -98,27 +91,29 @@ export function CricNexaLogo({
           CN
         </div>
       )}
-      <div className="flex flex-col leading-none">
-        <span
-          className={cn(
-            'font-display font-bold tracking-tight',
-            size === 'sm' ? 'text-base' : size === 'lg' ? 'text-2xl' : 'text-lg',
-            variant === 'dark' ? 'text-cream' : 'text-burgundy',
-          )}
-        >
-          Cric<span className={variant === 'dark' ? 'text-rose' : 'text-crimson'}>Nexa</span>
-        </span>
-        {showTagline && (
+      {showText && (
+        <div className="flex flex-col leading-none">
           <span
             className={cn(
-              'text-[10px] font-medium tracking-wider uppercase mt-0.5',
-              variant === 'dark' ? 'text-rose/80' : 'text-charcoal-light',
+              'font-display font-bold tracking-tight',
+              size === 'sm' ? 'text-base' : size === 'lg' ? 'text-2xl' : 'text-lg',
+              variant === 'dark' ? 'text-cream' : 'text-burgundy',
             )}
           >
-            The Future of Local Cricket
+            Cric<span className={variant === 'dark' ? 'text-rose' : 'text-crimson'}>Nexa</span>
           </span>
-        )}
-      </div>
+          {showTagline && (
+            <span
+              className={cn(
+                'text-[10px] font-medium tracking-wider uppercase mt-0.5',
+                variant === 'dark' ? 'text-rose/80' : 'text-charcoal-light',
+              )}
+            >
+              The Future of Cricket
+            </span>
+          )}
+        </div>
+      )}
     </div>
   );
 }

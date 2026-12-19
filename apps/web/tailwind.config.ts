@@ -5,7 +5,6 @@ const config: Config = {
   theme: {
     extend: {
       colors: {
-        // Strictly CricNexa Burgundy + Cream Official Palette
         burgundy: {
           DEFAULT: '#421C27',
           deep: '#33141D',
@@ -40,21 +39,38 @@ const config: Config = {
       },
       boxShadow: {
         card: '0 1px 2px rgba(41, 33, 42, 0.04), 0 8px 24px -12px rgba(66, 28, 39, 0.08)',
-        elevated: '0 12px 40px -12px rgba(66, 28, 39, 0.16)',
+        elevated: '0 20px 56px -18px rgba(66, 28, 39, 0.24)',
       },
       keyframes: {
         pulseDot: {
           '0%, 100%': { opacity: '1', transform: 'scale(1)' },
-          '50%': { opacity: '0.45', transform: 'scale(0.88)' },
+          '50%': { opacity: '0.4', transform: 'scale(0.85)' },
         },
         scorePop: {
-          '0%': { transform: 'scale(0.92)', opacity: '0' },
+          '0%': { transform: 'scale(0.94)', opacity: '0' },
           '100%': { transform: 'scale(1)', opacity: '1' },
+        },
+        progressFill: {
+          '0%': { transform: 'scaleX(0)' },
+          '100%': { transform: 'scaleX(1)' },
+        },
+        barGrow: {
+          '0%': { transform: 'scaleX(0)' },
+          '100%': { transform: 'scaleX(1)' },
+        },
+        wavePulse: {
+          '0%, 100%': { transform: 'scaleY(0.3)' },
+          '50%': { transform: 'scaleY(1)' },
         },
       },
       animation: {
-        'pulse-dot': 'pulseDot 1.6s ease-in-out infinite',
-        'score-pop': 'scorePop 0.35s ease-out',
+        'pulse-dot': 'pulseDot 1.5s ease-in-out infinite',
+        'score-pop': 'scorePop 0.3s ease-out',
+        'progress-fill': 'progressFill 4s linear forwards',
+        'bar-grow': 'barGrow 0.6s cubic-bezier(0.22, 1, 0.36, 1) forwards',
+        'wave-1': 'wavePulse 0.85s ease-in-out infinite',
+        'wave-2': 'wavePulse 0.85s ease-in-out 0.18s infinite',
+        'wave-3': 'wavePulse 0.85s ease-in-out 0.36s infinite',
       },
     },
   },

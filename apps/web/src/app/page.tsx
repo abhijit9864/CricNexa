@@ -1,12 +1,15 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import Link from 'next/link';
 import {
   ArrowRight,
+  BarChart3,
   Check,
   ChevronDown,
+  Database,
   Globe,
+  Lock,
   MonitorPlay,
   Radio,
   ShieldCheck,
@@ -20,35 +23,7 @@ import {
 import { DEFAULT_PLANS, formatInr } from '@cricnexa/shared';
 import { PublicFooter, PublicNavbar } from '@/components/layout/PublicChrome';
 import { Badge, Button, Card } from '@/components/ui/primitives';
-import { apiFetch } from '@/lib/api';
-import { formatDate, oversFromBalls } from '@/lib/utils';
-
-interface PublicMatch {
-  id: string;
-  status: string;
-  venue: string;
-  format: string;
-  oversPerInnings: number;
-  isDemo?: boolean;
-  tournament: { id: string; name: string; location: string; isDemo?: boolean };
-  teamA: { name: string; shortName: string };
-  teamB: { name: string; shortName: string };
-  innings: Array<{ battingTeamId: string; totalRuns: number; totalWickets: number; legalBalls: number; inningsNumber: number }>;
-}
-
-interface PublicTournament {
-  id: string;
-  name: string;
-  location: string;
-  city?: string | null;
-  format: string;
-  oversPerInnings: number;
-  startDate: string;
-  endDate: string;
-  registrationStatus: string;
-  isDemo?: boolean;
-  _count?: { registrations: number; matches: number };
-}
+import { HeroAnimatedPreview } from '@/components/home/HeroAnimatedPreview';
 
 const faqs = [
   {
@@ -88,282 +63,150 @@ const sampleTestimonials = [
   },
   {
     name: 'Rakesh Sharma',
-    role: 'Local Sports Broadcaster · Jaipur',
+    role: 'Sports Broadcaster · Jaipur',
     quote:
       'Managing camera angles separately from scoring always slowed down grassroots streams. Having Pro and Premium studio permissions built right in is a game changer.',
   },
 ];
 
 export default function HomePage() {
-  const [matches, setMatches] = useState<PublicMatch[]>([]);
-  const [tournaments, setTournaments] = useState<PublicTournament[]>([]);
-  const [apiReachable, setApiReachable] = useState<boolean>(true);
   const [openFaq, setOpenFaq] = useState<number | null>(0);
   const [billingCycle, setBillingCycle] = useState<'MONTHLY' | 'ANNUAL'>('MONTHLY');
 
-  useEffect(() => {
-    Promise.all([
-      apiFetch<PublicMatch[]>('/matches/public'),
-      apiFetch<{ items: PublicTournament[] }>('/tournaments/public?limit=6'),
-    ])
-      .then(([mRes, tRes]) => {
-        setMatches(mRes.data ?? []);
-        setTournaments(tRes.data?.items ?? []);
-        setApiReachable(true);
-      })
-      .catch(() => {
-        setApiReachable(false);
-      });
-  }, []);
-
   return (
-    <div className="min-h-screen flex flex-col bg-cream">
+    <div className="min-h-screen flex flex-col bg-white">
       <PublicNavbar />
 
-      <main className="flex-1">
-        {/* 2. HERO SECTION */}
-        <section className="relative overflow-hidden bg-burgundy text-cream">
-          <div
-            className="absolute inset-0 opacity-[0.07] pointer-events-none"
-            style={{
-              backgroundImage:
-                'radial-gradient(circle at 20% 25%, #D9A6A0 0, transparent 40%), radial-gradient(circle at 80% 70%, #8F2635 0, transparent 45%)',
-            }}
-          />
-          <div className="relative mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-20 lg:py-28">
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 items-center">
-              <div className="lg:col-span-7">
-                <Badge variant="rose" className="mb-6">
-                  India-First Local Cricket SaaS Platform
-                </Badge>
-                <h1 className="text-4xl sm:text-5xl lg:text-6xl font-display font-bold leading-[1.06] text-cream">
-                  Every Match. Every Ground.{' '}
-                  <span className="text-rose">One Platform.</span>
-                </h1>
-                <p className="mt-6 text-lg text-cream/80 max-w-2xl leading-relaxed">
-                  Manage local cricket tournaments, score every ball and broadcast matches with CricNexa.
-                </p>
-                <div className="mt-8 flex flex-wrap items-center gap-3.5">
-                  <Link href="/register">
-                    <Button variant="cream" size="lg">
-                      Get Started <ArrowRight className="h-4 w-4" />
-                    </Button>
-                  </Link>
-                  <Link href="#live-matches">
-                    <Button
-                      variant="outline"
-                      size="lg"
-                      className="border-rose/40 bg-transparent text-cream hover:bg-cream/10 hover:text-cream"
-                    >
-                      Explore Live Matches
-                    </Button>
-                  </Link>
-                </div>
-                <div className="mt-10 grid grid-cols-3 gap-6 max-w-lg border-t border-cream/15 pt-6">
-                  <div>
-                    <p className="font-display text-2xl font-bold text-rose">T10–50+</p>
-                    <p className="text-xs text-cream/70 mt-0.5">Custom over formats</p>
-                  </div>
-                  <div>
-                    <p className="font-display text-2xl font-bold text-rose">Real-time</p>
-                    <p className="text-xs text-cream/70 mt-0.5">WebSocket live engine</p>
-                  </div>
-                  <div>
-                    <p className="font-display text-2xl font-bold text-rose">Multi-Cam</p>
-                    <p className="text-xs text-cream/70 mt-0.5">WebRTC &amp; RTMP studio</p>
-                  </div>
-                </div>
-              </div>
-
-              {/* Clean Product Architecture Showcase Card */}
-              <div className="lg:col-span-5">
-                <div className="rounded-3xl border border-rose/25 bg-burgundy-deep/90 p-6 shadow-elevated">
-                  <div className="flex items-center justify-between pb-4 border-b border-cream/10">
-                    <div>
-                      <p className="text-[11px] font-semibold uppercase tracking-widest text-rose">
-                        Platform Preview
-                      </p>
-                      <p className="text-sm font-bold text-cream mt-0.5">Unified Broadcast &amp; Scoring Stack</p>
-                    </div>
-                    <Badge variant="rose">LIVE READY</Badge>
-                  </div>
-                  <div className="mt-5 space-y-3">
-                    {[
-                      { icon: Trophy, label: 'Organizer Console', desc: 'Tournaments, squads, fixtures & NRR tables' },
-                      { icon: Radio, label: 'Ball-by-Ball Engine', desc: 'Ledger-backed scoring, undo & commentary' },
-                      { icon: Tv, label: 'TV Scoreboard Mode', desc: 'Full-screen HDMI & stadium display layouts' },
-                      { icon: Video, label: 'Camera Studio', desc: 'Plan-gated WebRTC mobile & RTMP encoders' },
-                    ].map((item) => {
-                      const Icon = item.icon;
-                      return (
-                        <div
-                          key={item.label}
-                          className="flex items-start gap-3.5 rounded-2xl bg-cream/5 border border-cream/10 p-3.5"
-                        >
-                          <div className="h-9 w-9 rounded-xl bg-crimson text-cream flex items-center justify-center shrink-0">
-                            <Icon className="h-4 w-4" />
-                          </div>
-                          <div>
-                            <p className="text-sm font-semibold text-cream">{item.label}</p>
-                            <p className="text-xs text-cream/70 mt-0.5">{item.desc}</p>
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-                </div>
-              </div>
+      <main className="flex-1 bg-white">
+        {/* HERO SECTION — Dedicated Centered Opening Screen */}
+        <section className="relative overflow-hidden bg-white text-charcoal border-b border-cream-border/60 min-h-[calc(100vh-5rem)] flex items-center justify-center">
+          <div className="relative mx-auto max-w-5xl w-full px-4 sm:px-6 lg:px-8 py-12 lg:py-16 text-center">
+            <div className="inline-flex items-center gap-2 rounded-full border border-rose bg-white px-4 py-1.5 shadow-sm mb-6">
+              <span className="h-2 w-2 rounded-full bg-crimson animate-pulse-dot" />
+              <span className="text-[11px] font-bold uppercase tracking-[0.16em] text-burgundy">
+                Score Live · Manage Smarter · Stream Anywhere
+              </span>
             </div>
-          </div>
-        </section>
-
-        {/* 3. LIVE MATCHES PREVIEW */}
-        <section id="live-matches" className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-16 lg:py-20">
-          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-8">
-            <div>
-              <Badge variant="live" className="mb-2">MATCH CENTRE</Badge>
-              <h2 className="text-3xl font-display font-bold text-burgundy">Live &amp; Recent Matches</h2>
-              <p className="text-sm text-charcoal-muted mt-1">
-                Public scores are always free to view — powered by CricNexa&apos;s real-time WebSocket feed.
-              </p>
-            </div>
-            <Link href="/matches">
-              <Button variant="outline" size="sm">
-                Manage Matches <ArrowRight className="h-3.5 w-3.5" />
-              </Button>
-            </Link>
-          </div>
-
-          {matches.length === 0 ? (
-            <div className="cn-surface p-10 text-center">
-              <Radio className="h-8 w-8 text-crimson mx-auto mb-3" />
-              <h3 className="text-base font-bold text-burgundy">
-                {apiReachable ? 'No public matches live right now' : 'Backend API is not connected yet'}
-              </h3>
-              <p className="text-sm text-charcoal-muted mt-1 max-w-md mx-auto">
-                {apiReachable
-                  ? 'Start a tournament and launch live scoring from your organizer dashboard to appear here.'
-                  : 'Start PostgreSQL, run the Prisma seed script, and boot the NestJS API on port 3001 to display real database matches. We never display fabricated live scores.'}
-              </p>
-              <div className="mt-5 flex justify-center gap-3">
-                <Link href="/register">
-                  <Button size="sm">Create Tournament</Button>
-                </Link>
-              </div>
-            </div>
-          ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-              {matches.map((match) => {
-                const inn = match.innings[match.innings.length - 1];
-                return (
-                  <Card key={match.id} className="p-5 flex flex-col justify-between hover:shadow-elevated transition-shadow">
-                    <div>
-                      <div className="flex items-center justify-between gap-2 mb-3">
-                        <span className="text-xs font-semibold text-charcoal-muted truncate">
-                          {match.tournament.name}
-                        </span>
-                        <div className="flex items-center gap-1.5 shrink-0">
-                          {match.isDemo && <Badge variant="muted">DEMO</Badge>}
-                          <Badge variant={match.status === 'LIVE' ? 'live' : 'default'}>
-                            {match.status.replace('_', ' ')}
-                          </Badge>
-                        </div>
-                      </div>
-                      <div className="space-y-2.5 my-4">
-                        <div className="flex items-center justify-between">
-                          <span className="font-bold text-burgundy">{match.teamA.name}</span>
-                          <span className="text-xs font-semibold text-charcoal-light">{match.teamA.shortName}</span>
-                        </div>
-                        <div className="flex items-center justify-between">
-                          <span className="font-bold text-burgundy">{match.teamB.name}</span>
-                          <span className="text-xs font-semibold text-charcoal-light">{match.teamB.shortName}</span>
-                        </div>
-                      </div>
-                      {inn ? (
-                        <div className="rounded-xl bg-cream-card border border-cream-border px-3.5 py-2.5 flex items-baseline justify-between">
-                          <span className="font-display text-2xl font-bold text-crimson">
-                            {inn.totalRuns}/{inn.totalWickets}
-                          </span>
-                          <span className="text-xs font-semibold text-charcoal-muted">
-                            {oversFromBalls(inn.legalBalls)} / {match.oversPerInnings} ov
-                          </span>
-                        </div>
-                      ) : (
-                        <div className="rounded-xl bg-cream-card border border-cream-border px-3.5 py-2.5 text-xs text-charcoal-muted">
-                          {match.format} · {match.venue}
-                        </div>
-                      )}
-                    </div>
-                    <div className="mt-4 pt-3 border-t border-cream-border flex items-center gap-2">
-                      <Link href={`/live/${match.id}`} className="flex-1">
-                        <Button variant="primary" size="sm" className="w-full">
-                          Live Score
-                        </Button>
-                      </Link>
-                      <Link href={`/scoreboard/${match.id}`}>
-                        <Button variant="outline" size="sm" title="Full-Screen TV Scoreboard">
-                          <Tv className="h-3.5 w-3.5" />
-                        </Button>
-                      </Link>
-                    </div>
-                  </Card>
-                );
-              })}
-            </div>
-          )}
-        </section>
-
-        {/* 4. TOURNAMENT DISCOVERY */}
-        <section id="tournaments" className="bg-cream-sand/50 border-y border-cream-border py-16 lg:py-20">
-          <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-            <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-8">
-              <div>
-                <p className="text-xs font-bold uppercase tracking-widest text-crimson">Discover</p>
-                <h2 className="text-3xl font-display font-bold text-burgundy mt-1">Featured Local Tournaments</h2>
-              </div>
+            <h1 className="text-4xl sm:text-6xl lg:text-[4.25rem] font-display font-extrabold leading-[1.06] tracking-[-0.03em] text-burgundy">
+              Every Match. Every Ground.{' '}
+              <span className="text-crimson block sm:inline">One Platform.</span>
+            </h1>
+            <p className="mt-6 text-base sm:text-xl font-medium text-charcoal-muted max-w-2xl mx-auto leading-relaxed">
+              Manage cricket tournaments, score every ball and broadcast matches with CricNexa.
+            </p>
+            <div className="mt-8 flex flex-wrap items-center justify-center gap-3.5">
               <Link href="/register">
-                <Button variant="secondary" size="sm">Host Your Tournament</Button>
+                <Button variant="primary" size="lg">
+                  Get Started <ArrowRight className="h-4 w-4" />
+                </Button>
+              </Link>
+              <Link href="/matches">
+                <Button variant="outline" size="lg">
+                  Explore Live Matches
+                </Button>
               </Link>
             </div>
-            {tournaments.length === 0 ? (
-              <div className="cn-card p-8 text-center">
-                <Trophy className="h-8 w-8 text-burgundy mx-auto mb-2" />
-                <p className="text-sm font-semibold text-burgundy">No public tournaments listed yet</p>
-                <p className="text-xs text-charcoal-muted mt-1">
-                  Create your first T10, T20, 30/40/50-over, or custom format tournament once the API and database are running.
-                </p>
-              </div>
-            ) : (
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-                {tournaments.map((t) => (
-                  <Card key={t.id} className="p-5 hover:shadow-elevated transition-shadow">
-                    <div className="flex items-start justify-between gap-2">
-                      <Badge variant="burgundy">{t.format === 'CUSTOM' ? `${t.oversPerInnings} OV` : t.format}</Badge>
-                      {t.isDemo && <Badge variant="muted">DEMO</Badge>}
-                    </div>
-                    <h3 className="text-lg font-bold text-burgundy mt-3">{t.name}</h3>
-                    <p className="text-xs text-charcoal-muted mt-1">{t.location}</p>
-                    <p className="text-xs text-charcoal-light mt-2">
-                      {formatDate(t.startDate)} – {formatDate(t.endDate)}
-                    </p>
-                    <div className="mt-4 pt-3 border-t border-cream-border flex items-center justify-between text-xs">
-                      <span className="font-semibold text-charcoal-muted">
-                        {t._count?.registrations ?? 0} teams · {t._count?.matches ?? 0} matches
-                      </span>
-                      <Link href={`/tournaments/${t.id}`} className="font-bold text-crimson hover:underline">
-                        View →
-                      </Link>
-                    </div>
-                  </Card>
-                ))}
-              </div>
-            )}
           </div>
         </section>
 
-        {/* 5. HOW CRICNEXA WORKS */}
-        <section className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-16 lg:py-20">
-          <div className="text-center max-w-2xl mx-auto mb-12">
+        {/* PRESENTATION ANIMATION SECTION */}
+        <section id="preview" className="bg-white border-b border-cream-border/60 py-14 lg:py-16">
+          <div className="mx-auto max-w-6xl w-full px-4 sm:px-6 lg:px-8">
+            <div className="text-center max-w-2xl mx-auto mb-8">
+              <p className="text-xs font-bold uppercase tracking-widest text-crimson">Platform Preview</p>
+              <h2 className="text-3xl font-display font-extrabold text-burgundy mt-1">
+                Everything You Need on Matchday
+              </h2>
+              <p className="text-sm text-charcoal-muted mt-2">
+                Explore live scoring, full-screen TV boards, automatic NRR tables, and multi-camera broadcasting.
+              </p>
+            </div>
+            <HeroAnimatedPreview />
+          </div>
+        </section>
+
+        {/* SUPPORTED FORMATS & STRUCTURES STRIP */}
+        <section className="bg-white border-b border-cream-border/60 py-10">
+          <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
+              <div>
+                <p className="text-xs font-bold uppercase tracking-widest text-crimson">Formats Supported</p>
+                <h2 className="text-xl sm:text-2xl font-display font-extrabold text-burgundy mt-1">
+                  Run any tournament format with no fixed team limit
+                </h2>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                {['T10', 'T20', '30 Overs', '40 Overs', '50 Overs', 'Custom Overs', 'League', 'Knockout', 'League + Knockout'].map((item) => (
+                  <span
+                    key={item}
+                    className="rounded-full border border-cream-border bg-white px-4 py-1.5 text-xs font-bold text-burgundy shadow-sm"
+                  >
+                    {item}
+                  </span>
+                ))}
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* BUILT FOR EVERY ROLE */}
+        <section className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-12 lg:py-16 bg-white">
+          <div className="text-center max-w-2xl mx-auto mb-10">
+            <p className="text-xs font-bold uppercase tracking-widest text-crimson">One Connected Ecosystem</p>
+            <h2 className="text-3xl font-display font-extrabold text-burgundy mt-1">
+              Purpose-built for everyone around the ground
+            </h2>
+            <p className="text-sm text-charcoal-muted mt-2">
+              Separate management and public display experiences powered by the same real-time database.
+            </p>
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-5">
+            {[
+              {
+                icon: Trophy,
+                role: 'Tournament Organizers',
+                points: ['Complete tournament CRUD', 'Team registrations & seeding', 'Auto fixture generation', 'Points table with NRR'],
+              },
+              {
+                icon: Radio,
+                role: 'Match Scorers',
+                points: ['Fast mobile & laptop keypad', 'Extras, penalties & retired hurt', 'Automatic strike rotation', 'Safe undo with audit history'],
+              },
+              {
+                icon: Video,
+                role: 'Broadcasters & Clubs',
+                points: ['WebRTC mobile camera studio', 'RTMP encoder ingest keys', 'Multi-camera angle switching', 'Recording-ready architecture'],
+              },
+              {
+                icon: BarChart3,
+                role: 'Players & Spectators',
+                points: ['Free public live match URLs', 'Ball-by-ball commentary feed', 'Batting & bowling scorecards', 'Full-screen HDMI TV boards'],
+              },
+            ].map((card) => {
+              const Icon = card.icon;
+              return (
+                <div key={card.role} className="cn-card p-6 hover:border-rose hover:shadow-elevated transition-all">
+                  <div className="h-10 w-10 rounded-xl bg-burgundy text-white flex items-center justify-center mb-4">
+                    <Icon className="h-5 w-5" />
+                  </div>
+                  <h3 className="text-base font-bold text-burgundy mb-3">{card.role}</h3>
+                  <ul className="space-y-2">
+                    {card.points.map((pt) => (
+                      <li key={pt} className="flex items-start gap-2 text-xs text-charcoal-muted">
+                        <Check className="h-3.5 w-3.5 text-crimson shrink-0 mt-0.5" />
+                        <span>{pt}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              );
+            })}
+          </div>
+        </section>
+
+        {/* HOW CRICNEXA WORKS */}
+        <section className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-11 lg:py-14 bg-white">
+          <div className="text-center max-w-2xl mx-auto mb-8">
             <p className="text-xs font-bold uppercase tracking-widest text-crimson">Workflow</p>
             <h2 className="text-3xl font-display font-bold text-burgundy mt-1">How CricNexa Works</h2>
             <p className="text-sm text-charcoal-muted mt-2">
@@ -377,7 +220,7 @@ export default function HomePage() {
               { step: '03', title: 'Score Every Ball', desc: 'Record runs, extras, wickets, commentary, and safe undo corrections from mobile or laptop.' },
               { step: '04', title: 'Broadcast & Display', desc: 'Share free live match links, launch the TV scoreboard, and connect Pro/Premium cameras.' },
             ].map((item) => (
-              <div key={item.step} className="cn-card p-6 relative">
+              <div key={item.step} className="cn-card p-6 relative hover:shadow-elevated transition-shadow">
                 <span className="font-display text-3xl font-bold text-rose">{item.step}</span>
                 <h3 className="text-base font-bold text-burgundy mt-3">{item.title}</h3>
                 <p className="text-sm text-charcoal-muted mt-1.5 leading-relaxed">{item.desc}</p>
@@ -386,13 +229,13 @@ export default function HomePage() {
           </div>
         </section>
 
-        {/* 6 & 7. TOURNAMENT MANAGEMENT + LIVE SCORING FEATURES */}
-        <section id="features" className="bg-burgundy text-cream py-16 lg:py-20">
+        {/* CORE MODULES */}
+        <section id="features" className="bg-white border-y border-cream-border/60 py-11 lg:py-14">
           <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-            <div className="max-w-2xl mb-12">
-              <Badge variant="rose" className="mb-3">CORE MODULES</Badge>
-              <h2 className="text-3xl sm:text-4xl font-display font-bold text-cream">
-                Built for serious local cricket organizers &amp; scorers
+            <div className="max-w-2xl mb-8">
+              <Badge variant="burgundy" className="mb-3">CORE MODULES</Badge>
+              <h2 className="text-3xl sm:text-4xl font-display font-bold text-burgundy">
+                Built for serious cricket organizers &amp; scorers
               </h2>
             </div>
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
@@ -406,12 +249,12 @@ export default function HomePage() {
               ].map((feat) => {
                 const Icon = feat.icon;
                 return (
-                  <div key={feat.title} className="rounded-2xl border border-cream/15 bg-cream/5 p-6">
-                    <div className="h-10 w-10 rounded-xl bg-crimson text-cream flex items-center justify-center mb-4">
+                  <div key={feat.title} className="cn-card p-6 hover:border-rose hover:shadow-elevated transition-all">
+                    <div className="h-10 w-10 rounded-xl bg-burgundy text-white flex items-center justify-center mb-4">
                       <Icon className="h-5 w-5" />
                     </div>
-                    <h3 className="text-lg font-bold text-cream">{feat.title}</h3>
-                    <p className="text-sm text-cream/75 mt-2 leading-relaxed">{feat.desc}</p>
+                    <h3 className="text-lg font-bold text-burgundy">{feat.title}</h3>
+                    <p className="text-sm text-charcoal-muted mt-2 leading-relaxed">{feat.desc}</p>
                   </div>
                 );
               })}
@@ -419,8 +262,8 @@ export default function HomePage() {
           </div>
         </section>
 
-        {/* 8. CAMERA STREAMING FEATURES */}
-        <section id="streaming" className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-16 lg:py-20">
+        {/* CAMERA STREAMING FEATURES */}
+        <section id="streaming" className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-11 lg:py-14 bg-white">
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 items-center">
             <div className="lg:col-span-6">
               <p className="text-xs font-bold uppercase tracking-widest text-crimson">Camera Studio</p>
@@ -441,7 +284,7 @@ export default function HomePage() {
                   const Icon = c.icon;
                   return (
                     <div key={c.title} className="flex items-start gap-3.5">
-                      <div className="h-9 w-9 rounded-xl bg-burgundy-tint text-crimson flex items-center justify-center shrink-0">
+                      <div className="h-9 w-9 rounded-xl bg-crimson/10 text-crimson flex items-center justify-center shrink-0">
                         <Icon className="h-4 w-4" />
                       </div>
                       <div>
@@ -454,10 +297,10 @@ export default function HomePage() {
               </div>
             </div>
             <div className="lg:col-span-6">
-              <div className="cn-card p-6 sm:p-8 bg-cream-card">
+              <div className="cn-card p-6 sm:p-8 bg-white">
                 <h3 className="text-base font-bold text-burgundy mb-4">Streaming Access by Plan</h3>
                 <div className="space-y-3">
-                  <div className="rounded-xl border border-cream-border bg-white p-4 flex items-center justify-between">
+                  <div className="rounded-xl border border-cream-border/80 bg-white p-4 flex items-center justify-between">
                     <div>
                       <p className="font-bold text-burgundy">Free</p>
                       <p className="text-xs text-charcoal-muted">Public live scores &amp; TV scoreboard</p>
@@ -471,10 +314,10 @@ export default function HomePage() {
                     </div>
                     <Badge variant="default">1 Camera</Badge>
                   </div>
-                  <div className="rounded-xl border border-burgundy bg-burgundy text-cream p-4 flex items-center justify-between">
+                  <div className="rounded-xl border border-burgundy bg-burgundy text-white p-4 flex items-center justify-between">
                     <div>
-                      <p className="font-bold text-cream">Premium (₹499/mo)</p>
-                      <p className="text-xs text-cream/75">Multi-camera, angle switching, HD &amp; replays</p>
+                      <p className="font-bold text-white">Premium (₹499/mo)</p>
+                      <p className="text-xs text-white/80">Multi-camera, angle switching, HD &amp; replays</p>
                     </div>
                     <Badge variant="rose">Multi-Cam</Badge>
                   </div>
@@ -484,8 +327,60 @@ export default function HomePage() {
           </div>
         </section>
 
-        {/* 9. SUBSCRIPTION PLANS */}
-        <section id="pricing" className="bg-cream-sand/50 border-y border-cream-border py-16 lg:py-20">
+        {/* SECURITY, RELIABILITY & ARCHITECTURE */}
+        <section className="bg-white border-b border-cream-border/60 py-12 lg:py-16">
+          <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+              <div className="lg:col-span-5">
+                <p className="text-xs font-bold uppercase tracking-widest text-crimson">Production Architecture</p>
+                <h2 className="text-3xl font-display font-extrabold text-burgundy mt-1">
+                  Engineered for accuracy, security &amp; matchday trust
+                </h2>
+                <p className="text-sm text-charcoal-muted mt-3 leading-relaxed">
+                  Unlike spreadsheet trackers or fragile client-only score apps, CricNexa calculates every rule on the backend inside database transactions and enforces quotas and permissions server-side.
+                </p>
+              </div>
+              <div className="lg:col-span-7 grid grid-cols-1 sm:grid-cols-2 gap-4">
+                {[
+                  {
+                    icon: Database,
+                    title: 'Immutable Delivery Ledger',
+                    desc: 'Every ball is saved in PostgreSQL so undo, edit, and recalculations never corrupt totals or strike rotation.',
+                  },
+                  {
+                    icon: Lock,
+                    title: 'RBAC & Encrypted Credentials',
+                    desc: 'Super Admin, Organizer, Scorer & Viewer roles with JWT refresh rotation and AES-256-GCM encrypted RTMP stream keys.',
+                  },
+                  {
+                    icon: ShieldCheck,
+                    title: 'Verified Razorpay Billing',
+                    desc: 'Server-side HMAC-SHA256 signature verification, webhook reconciliation, and GST-ready INR invoices. No card data stored.',
+                  },
+                  {
+                    icon: Zap,
+                    title: 'Real-Time Socket.IO Sync',
+                    desc: 'Instant score pushes from the scoring desk to unlimited free public live pages and TV scoreboards simultaneously.',
+                  },
+                ].map((item) => {
+                  const Icon = item.icon;
+                  return (
+                    <div key={item.title} className="cn-card p-5">
+                      <div className="h-9 w-9 rounded-xl bg-crimson/10 text-crimson flex items-center justify-center mb-3">
+                        <Icon className="h-4 w-4" />
+                      </div>
+                      <h3 className="text-sm font-bold text-burgundy">{item.title}</h3>
+                      <p className="text-xs text-charcoal-muted mt-1.5 leading-relaxed">{item.desc}</p>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* SUBSCRIPTION PLANS */}
+        <section id="pricing" className="bg-white border-y border-cream-border/60 py-11 lg:py-14">
           <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
             <div className="text-center max-w-2xl mx-auto mb-8">
               <p className="text-xs font-bold uppercase tracking-widest text-crimson">Pricing</p>
@@ -497,7 +392,7 @@ export default function HomePage() {
                 <button
                   onClick={() => setBillingCycle('MONTHLY')}
                   className={`px-4 py-1.5 rounded-full text-xs font-semibold transition ${
-                    billingCycle === 'MONTHLY' ? 'bg-burgundy text-cream' : 'text-charcoal-muted'
+                    billingCycle === 'MONTHLY' ? 'bg-burgundy text-white' : 'text-charcoal-muted'
                   }`}
                 >
                   Monthly
@@ -505,7 +400,7 @@ export default function HomePage() {
                 <button
                   onClick={() => setBillingCycle('ANNUAL')}
                   className={`px-4 py-1.5 rounded-full text-xs font-semibold transition ${
-                    billingCycle === 'ANNUAL' ? 'bg-burgundy text-cream' : 'text-charcoal-muted'
+                    billingCycle === 'ANNUAL' ? 'bg-burgundy text-white' : 'text-charcoal-muted'
                   }`}
                 >
                   Annual (Save ~17%)
@@ -519,41 +414,37 @@ export default function HomePage() {
                 return (
                   <div
                     key={plan.code}
-                    className={`rounded-2xl p-7 border flex flex-col justify-between ${
+                    className={`rounded-2xl p-7 border flex flex-col justify-between transition-shadow hover:shadow-elevated ${
                       plan.highlighted
-                        ? 'bg-burgundy text-cream border-burgundy shadow-elevated'
-                        : 'bg-white text-charcoal border-cream-border shadow-card'
+                        ? 'bg-white text-charcoal border-2 border-crimson shadow-elevated'
+                        : 'bg-white text-charcoal border-cream-border/90 shadow-card'
                     }`}
                   >
                     <div>
                       <div className="flex items-center justify-between">
-                        <h3 className={`text-xl font-bold ${plan.highlighted ? 'text-cream' : 'text-burgundy'}`}>
-                          {plan.name}
-                        </h3>
-                        {plan.highlighted && <Badge variant="rose">Popular</Badge>}
+                        <h3 className="text-xl font-bold text-burgundy">{plan.name}</h3>
+                        {plan.highlighted && <Badge variant="live">Popular</Badge>}
                       </div>
-                      <p className={`text-xs mt-1.5 ${plan.highlighted ? 'text-cream/75' : 'text-charcoal-muted'}`}>
-                        {plan.tagline}
-                      </p>
+                      <p className="text-xs mt-1.5 text-charcoal-muted">{plan.tagline}</p>
                       <div className="mt-5 flex items-baseline gap-1">
-                        <span className={`text-4xl font-display font-bold ${plan.highlighted ? 'text-cream' : 'text-burgundy'}`}>
+                        <span className="text-4xl font-display font-bold text-burgundy">
                           {formatInr(price)}
                         </span>
-                        <span className={`text-xs ${plan.highlighted ? 'text-cream/70' : 'text-charcoal-light'}`}>
+                        <span className="text-xs text-charcoal-light">
                           /{billingCycle === 'ANNUAL' ? 'year' : 'month'}
                         </span>
                       </div>
                       <ul className="mt-6 space-y-2.5">
                         {plan.features.map((f) => (
                           <li key={f} className="flex items-start gap-2.5 text-sm">
-                            <Check className={`h-4 w-4 shrink-0 mt-0.5 ${plan.highlighted ? 'text-rose' : 'text-crimson'}`} />
-                            <span className={plan.highlighted ? 'text-cream/90' : 'text-charcoal-muted'}>{f}</span>
+                            <Check className="h-4 w-4 shrink-0 mt-0.5 text-crimson" />
+                            <span className="text-charcoal-muted">{f}</span>
                           </li>
                         ))}
                       </ul>
                     </div>
                     <Link href={`/subscriptions?plan=${plan.code}&cycle=${billingCycle}`} className="mt-7 block">
-                      <Button variant={plan.highlighted ? 'cream' : 'primary'} className="w-full">
+                      <Button variant={plan.highlighted ? 'primary' : 'secondary'} className="w-full">
                         {plan.monthlyPriceInr === 0 ? 'Start Free' : `Choose ${plan.name}`}
                       </Button>
                     </Link>
@@ -564,11 +455,11 @@ export default function HomePage() {
           </div>
         </section>
 
-        {/* 10. TESTIMONIALS (clearly marked sample content) */}
-        <section className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-16 lg:py-20">
-          <div className="text-center max-w-xl mx-auto mb-10">
+        {/* TESTIMONIALS (clearly marked sample content) */}
+        <section className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-11 lg:py-14 bg-white">
+          <div className="text-center max-w-xl mx-auto mb-8">
             <Badge variant="muted" className="mb-2">Sample Content</Badge>
-            <h2 className="text-3xl font-display font-bold text-burgundy">Built for Local Cricket Communities</h2>
+            <h2 className="text-3xl font-display font-bold text-burgundy">Built for Cricket Communities</h2>
             <p className="text-xs text-charcoal-light mt-2">
               Illustrative sample testimonials demonstrating organizer feedback layouts prior to production launch.
             </p>
@@ -577,7 +468,7 @@ export default function HomePage() {
             {sampleTestimonials.map((t) => (
               <Card key={t.name} className="p-6">
                 <p className="text-sm text-charcoal-muted leading-relaxed">&ldquo;{t.quote}&rdquo;</p>
-                <div className="mt-5 pt-4 border-t border-cream-border">
+                <div className="mt-5 pt-4 border-t border-cream-border/70">
                   <p className="text-sm font-bold text-burgundy">{t.name}</p>
                   <p className="text-xs text-charcoal-light">{t.role} · Sample</p>
                 </div>
@@ -586,10 +477,10 @@ export default function HomePage() {
           </div>
         </section>
 
-        {/* 11. FAQ SECTION */}
-        <section id="faq" className="bg-cream-card border-t border-cream-border py-16 lg:py-20">
+        {/* FAQ SECTION */}
+        <section id="faq" className="bg-white border-t border-cream-border/60 py-11 lg:py-14">
           <div className="mx-auto max-w-3xl px-4 sm:px-6 lg:px-8">
-            <div className="text-center mb-10">
+            <div className="text-center mb-7">
               <p className="text-xs font-bold uppercase tracking-widest text-crimson">FAQ</p>
               <h2 className="text-3xl font-display font-bold text-burgundy mt-1">Frequently Asked Questions</h2>
             </div>
@@ -618,7 +509,40 @@ export default function HomePage() {
         </section>
       </main>
 
-      {/* 12. FOOTER */}
+      {/* FINAL CALL TO ACTION BANNER */}
+      <section className="bg-white py-12 lg:py-16">
+        <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
+          <div className="rounded-3xl bg-burgundy text-white px-6 py-12 sm:px-12 text-center shadow-elevated">
+            <p className="text-xs font-bold uppercase tracking-[0.2em] text-rose mb-3">
+              Start in Minutes
+            </p>
+            <h2 className="text-3xl sm:text-4xl font-display font-extrabold text-white max-w-2xl mx-auto">
+              Ready to run your next cricket tournament on CricNexa?
+            </h2>
+            <p className="text-sm sm:text-base text-white/80 max-w-xl mx-auto mt-3">
+              Launch free with live ball-by-ball scoring and public TV scoreboards. Upgrade to Pro or Premium whenever you are ready to stream.
+            </p>
+            <div className="mt-7 flex flex-wrap items-center justify-center gap-3">
+              <Link href="/register">
+                <Button variant="cream" size="lg">
+                  Create Free Account <ArrowRight className="h-4 w-4" />
+                </Button>
+              </Link>
+              <Link href="/#pricing">
+                <Button
+                  variant="outline"
+                  size="lg"
+                  className="border-rose/50 bg-transparent text-white hover:bg-white/10 hover:text-white"
+                >
+                  Compare Plans
+                </Button>
+              </Link>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* FOOTER */}
       <PublicFooter />
     </div>
   );

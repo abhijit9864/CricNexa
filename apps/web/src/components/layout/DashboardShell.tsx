@@ -101,7 +101,7 @@ export function DashboardShell({
 
   const SidebarContent = (
     <div className="flex flex-col h-full bg-burgundy text-cream">
-      <div className="px-5 h-16 flex items-center justify-between border-b border-cream/10">
+      <div className="px-5 h-20 flex items-center justify-between border-b border-cream/10">
         <Link href="/">
           <CricNexaLogo variant="dark" size="sm" />
         </Link>
@@ -167,7 +167,7 @@ export function DashboardShell({
   );
 
   return (
-    <div className="min-h-screen flex bg-cream">
+    <div className="min-h-screen flex bg-white">
       {/* Desktop Sidebar */}
       <aside className="hidden lg:block w-64 shrink-0 sticky top-0 h-screen">{SidebarContent}</aside>
 
@@ -181,7 +181,7 @@ export function DashboardShell({
 
       {/* Main Content */}
       <div className="flex-1 min-w-0 flex flex-col">
-        <header className="sticky top-0 z-30 h-16 bg-cream/95 backdrop-blur border-b border-cream-border px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-4">
+        <header className="sticky top-0 z-30 h-16 bg-white/95 backdrop-blur border-b border-cream-border/70 px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-4">
           <div className="flex items-center gap-3 min-w-0">
             <button
               className="lg:hidden p-2 -ml-2 rounded-xl text-burgundy hover:bg-cream-sand"

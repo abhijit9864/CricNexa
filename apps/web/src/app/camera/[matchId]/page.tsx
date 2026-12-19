@@ -158,7 +158,7 @@ export default function CameraStudioPage() {
                 <div>
                   <h3 className="font-bold text-burgundy">Streaming Provider Not Configured (Honest Setup Mode)</h3>
                   <p className="text-sm text-charcoal-muted mt-1">
-                    No managed streaming credentials are currently set. Local camera preview works in your browser, but live WebRTC/RTMP/HLS broadcasting to spectators is disabled until configured. CricNexa never fakes a live video feed.
+                    No managed streaming credentials are currently set. Browser camera preview works on your device, but live WebRTC/RTMP/HLS broadcasting to spectators is disabled until configured. CricNexa never fakes a live video feed.
                   </p>
                   <ol className="list-decimal list-inside text-xs text-charcoal-muted mt-3 space-y-1">
                     {studio.providerStatus.setupInstructions.map((step) => (
@@ -196,7 +196,7 @@ export default function CameraStudioPage() {
             <Card className="p-5 lg:col-span-7">
               <div className="flex items-center justify-between mb-4">
                 <h2 className="text-base font-bold text-burgundy flex items-center gap-2">
-                  <Camera className="h-4 w-4 text-crimson" /> Local Device Preview (WebRTC Ready)
+                  <Camera className="h-4 w-4 text-crimson" /> Device Camera Preview (WebRTC Ready)
                 </h2>
                 <Badge variant={previewActive ? 'live' : 'muted'}>{previewActive ? 'PREVIEW ON' : 'OFFLINE'}</Badge>
               </div>

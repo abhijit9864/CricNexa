@@ -8,8 +8,6 @@ import { Button } from '@/components/ui/primitives';
 import { useAuth } from '@/components/auth/AuthProvider';
 
 const navLinks = [
-  { href: '/#live-matches', label: 'Live Matches' },
-  { href: '/#tournaments', label: 'Tournaments' },
   { href: '/#features', label: 'Features' },
   { href: '/#streaming', label: 'Camera Studio' },
   { href: '/#pricing', label: 'Pricing' },
@@ -21,18 +19,18 @@ export function PublicNavbar() {
   const [open, setOpen] = useState(false);
 
   return (
-    <header className="sticky top-0 z-40 border-b border-cream-border bg-cream/95 backdrop-blur-md">
-      <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
+    <header className="sticky top-0 z-40 border-b border-cream-border/70 bg-white/95 backdrop-blur-md">
+      <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 h-20 flex items-center justify-between gap-4">
         <Link href="/" className="shrink-0">
           <CricNexaLogo size="md" />
         </Link>
 
-        <nav className="hidden lg:flex items-center gap-6">
+        <nav className="hidden lg:flex items-center gap-7">
           {navLinks.map((item) => (
             <Link
               key={item.href}
               href={item.href}
-              className="text-sm font-medium text-charcoal-muted hover:text-crimson transition-colors"
+              className="text-sm font-bold text-burgundy hover:text-crimson transition-colors"
             >
               {item.label}
             </Link>
@@ -72,13 +70,13 @@ export function PublicNavbar() {
       </div>
 
       {open && (
-        <div className="lg:hidden border-t border-cream-border bg-cream-card px-4 py-4 space-y-3">
+        <div className="lg:hidden border-t border-cream-border/70 bg-white px-4 py-4 space-y-3">
           {navLinks.map((item) => (
             <Link
               key={item.href}
               href={item.href}
               onClick={() => setOpen(false)}
-              className="block py-1.5 text-sm font-medium text-charcoal hover:text-crimson"
+              className="block py-1.5 text-sm font-bold text-burgundy hover:text-crimson"
             >
               {item.label}
             </Link>
@@ -119,7 +117,7 @@ export function PublicFooter() {
           <div className="md:col-span-1">
             <CricNexaLogo variant="dark" size="md" mode="wordmark" showTagline />
             <p className="text-sm text-cream/75 mt-4 leading-relaxed">
-              Local Cricket Management &amp; Broadcasting Platform built for India&apos;s grassroots clubs, academies, and tournament organizers.
+              Cricket Management &amp; Broadcasting Platform built for India&apos;s grassroots clubs, academies, and tournament organizers.
             </p>
           </div>
           <div>
@@ -152,7 +150,7 @@ export function PublicFooter() {
         </div>
         <div className="mt-12 pt-6 border-t border-cream/15 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-cream/65">
           <p>© {new Date().getFullYear()} CricNexa. All rights reserved.</p>
-          <p>Made for Local Cricket across India · Burgundy + Cream Official Edition</p>
+          <p>Made for Cricket across India · Burgundy + Cream Official Edition</p>
         </div>
       </div>
     </footer>

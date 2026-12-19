@@ -30,7 +30,7 @@ export const DEFAULT_PLANS: DefaultPlanConfig[] = [
   {
     code: PlanCode.FREE,
     name: 'Free',
-    tagline: 'For local friendly cups and community clubs getting started.',
+    tagline: 'For friendly cups and community clubs getting started.',
     monthlyPriceInr: 0,
     annualPriceInr: 0,
     limits: {

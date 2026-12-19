@@ -20,9 +20,9 @@ const variantClasses: Record<ButtonVariant, string> = {
 };
 
 const sizeClasses: Record<ButtonSize, string> = {
-  sm: 'h-9 px-3.5 text-xs font-semibold rounded-xl',
-  md: 'h-10 px-4.5 py-2 text-sm font-semibold rounded-xl',
-  lg: 'h-12 px-6 text-sm font-semibold rounded-xl',
+  sm: 'h-9 px-3.5 text-xs font-bold rounded-xl',
+  md: 'h-10 px-4.5 py-2 text-sm font-bold rounded-xl',
+  lg: 'h-12 px-6 text-sm font-bold rounded-xl',
   icon: 'h-9 w-9 rounded-xl',
 };
 
