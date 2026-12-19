@@ -1,0 +1,63 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --cn-burgundy: #421C27;
+  --cn-crimson: #8F2635;
+  --cn-rose: #D9A6A0;
+  --cn-cream: #F7F0E8;
+  --cn-charcoal: #29212A;
+  --font-jakarta: "Plus Jakarta Sans", "Segoe UI", system-ui, -apple-system, sans-serif;
+  --font-space: "Space Grotesk", "Segoe UI", system-ui, -apple-system, sans-serif;
+}
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+    background-color: var(--cn-cream);
+    color: var(--cn-charcoal);
+  }
+
+  body {
+    @apply bg-cream text-charcoal font-sans antialiased selection:bg-crimson selection:text-cream;
+  }
+
+  h1, h2, h3, h4 {
+    @apply font-display tracking-tight;
+  }
+}
+
+@layer components {
+  .cn-card {
+    @apply bg-white border border-cream-border rounded-2xl shadow-card;
+  }
+
+  .cn-surface {
+    @apply bg-cream-card border border-cream-border rounded-2xl;
+  }
+
+  .cn-input {
+    @apply w-full rounded-xl border border-cream-border bg-white px-3.5 py-2.5 text-sm text-charcoal placeholder:text-charcoal-light focus:outline-none focus:ring-2 focus:ring-crimson/30 focus:border-crimson transition;
+  }
+
+  .cn-label {
+    @apply block text-xs font-semibold uppercase tracking-wider text-charcoal-muted mb-1.5;
+  }
+}
+
+/* Custom subtle scrollbars */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+::-webkit-scrollbar-track {
+  background: #F7F0E8;
+}
+::-webkit-scrollbar-thumb {
+  background: #D9A6A0;
+  border-radius: 999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #8F2635;
+}

@@ -1,0 +1,27 @@
+{
+  "name": "cricnexa",
+  "version": "1.0.0",
+  "private": true,
+  "description": "CricNexa — Local Cricket Tournament Management, Live Scoring & Streaming SaaS Platform",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "build": "npm run build --workspace=@cricnexa/shared && npm run db:generate && npm run build --workspace=@cricnexa/database && npm run build --workspace=@cricnexa/api && npm run build --workspace=@cricnexa/web",
+    "build:shared": "npm run build --workspace=@cricnexa/shared",
+    "build:api": "npm run build --workspace=@cricnexa/api",
+    "build:web": "npm run build --workspace=@cricnexa/web",
+    "dev:api": "npm run dev --workspace=@cricnexa/api",
+    "dev:web": "npm run dev --workspace=@cricnexa/web",
+    "db:generate": "node packages/database/scripts/run-prisma.mjs generate",
+    "db:validate": "node packages/database/scripts/run-prisma.mjs validate",
+    "db:migrate": "node packages/database/scripts/run-prisma.mjs migrate dev",
+    "db:seed": "node packages/database/scripts/run-prisma.mjs db seed",
+    "test": "npm run test --workspace=@cricnexa/shared && npm run test --workspace=@cricnexa/api",
+    "typecheck": "npm run typecheck --workspace=@cricnexa/shared && npm run typecheck --workspace=@cricnexa/api && npm run typecheck --workspace=@cricnexa/web"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}

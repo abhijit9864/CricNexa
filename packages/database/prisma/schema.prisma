@@ -1,0 +1,840 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Enums
+// ─────────────────────────────────────────────────────────────────────────────
+
+enum RoleName {
+  SUPER_ADMIN
+  ORGANIZER
+  SCORER
+  VIEWER
+}
+
+enum TournamentFormat {
+  T10
+  T20
+  OVERS_30
+  OVERS_40
+  OVERS_50
+  CUSTOM
+}
+
+enum TournamentStructure {
+  LEAGUE
+  KNOCKOUT
+  LEAGUE_KNOCKOUT
+}
+
+enum TournamentVisibility {
+  PUBLIC
+  PRIVATE
+  UNLISTED
+}
+
+enum RegistrationStatus {
+  OPEN
+  CLOSED
+  INVITE_ONLY
+}
+
+enum TeamRegistrationState {
+  PENDING
+  APPROVED
+  REJECTED
+  WITHDRAWN
+}
+
+enum MatchStatus {
+  SCHEDULED
+  TOSS_DONE
+  LIVE
+  INNINGS_BREAK
+  COMPLETED
+  ABANDONED
+  CANCELLED
+}
+
+enum PlayingRole {
+  BATTER
+  BOWLER
+  ALL_ROUNDER
+  WICKET_KEEPER
+}
+
+enum BattingStyle {
+  RIGHT_HAND
+  LEFT_HAND
+}
+
+enum BowlingStyle {
+  RIGHT_ARM_FAST
+  RIGHT_ARM_MEDIUM
+  RIGHT_ARM_OFF_SPIN
+  RIGHT_ARM_LEG_SPIN
+  LEFT_ARM_FAST
+  LEFT_ARM_MEDIUM
+  LEFT_ARM_ORTHODOX
+  LEFT_ARM_CHINAMAN
+  NONE
+}
+
+enum ExtraType {
+  NONE
+  WIDE
+  NO_BALL
+  BYE
+  LEG_BYE
+  PENALTY
+}
+
+enum WicketType {
+  NONE
+  BOWLED
+  CAUGHT
+  LBW
+  RUN_OUT
+  STUMPED
+  HIT_WICKET
+  RETIRED_HURT
+  RETIRED_OUT
+  OBSTRUCTING_FIELD
+}
+
+enum PlanCode {
+  FREE
+  PRO
+  PREMIUM
+}
+
+enum BillingCycle {
+  MONTHLY
+  ANNUAL
+}
+
+enum SubscriptionStatus {
+  ACTIVE
+  PAST_DUE
+  CANCELLED
+  EXPIRED
+  TRIALING
+}
+
+enum PaymentStatus {
+  CREATED
+  AUTHORIZED
+  CAPTURED
+  FAILED
+  REFUNDED
+}
+
+enum CameraSourceType {
+  MOBILE_WEBRTC
+  PRO_RTMP
+}
+
+enum StreamStatus {
+  OFFLINE
+  CONNECTING
+  LIVE
+  ENDED
+  ERROR
+  UNCONFIGURED
+}
+
+enum NotificationType {
+  MATCH_STARTING
+  MATCH_RESULT
+  TOURNAMENT_UPDATE
+  PLAYER_REGISTRATION
+  SUBSCRIPTION_EXPIRY
+  PAYMENT
+  ANNOUNCEMENT
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Users, Roles & Auth
+// ─────────────────────────────────────────────────────────────────────────────
+
+model Role {
+  id          String   @id @default(cuid())
+  name        RoleName @unique
+  description String?
+  users       User[]
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+model User {
+  id               String    @id @default(cuid())
+  email            String    @unique
+  phone            String?   @unique
+  passwordHash     String
+  fullName         String
+  avatarUrl        String?
+  roleId           String
+  role             Role      @relation(fields: [roleId], references: [id])
+  isEmailVerified  Boolean   @default(false)
+  isPhoneVerified  Boolean   @default(false)
+  isSuspended      Boolean   @default(false)
+  suspendedReason  String?
+  lastLoginAt      DateTime?
+  deletedAt        DateTime?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  organizerProfile   OrganizerProfile?
+  tournaments        Tournament[]        @relation("OrganizerTournaments")
+  teams              Team[]              @relation("TeamOwner")
+  refreshTokens      RefreshToken[]
+  verificationTokens VerificationToken[]
+  subscriptions      Subscription[]
+  payments           Payment[]
+  invoices           Invoice[]
+  notifications      Notification[]
+  auditLogs          AuditLog[]
+  scoreCorrections   ScoreCorrection[]   @relation("CorrectedByUser")
+  scoredDeliveries   Delivery[]          @relation("ScoredByUser")
+
+  @@index([email])
+  @@index([phone])
+  @@index([roleId])
+  @@index([deletedAt])
+}
+
+model OrganizerProfile {
+  id               String   @id @default(cuid())
+  userId           String   @unique
+  user             User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  organizationName String
+  city             String?
+  state            String?
+  bio              String?
+  website          String?
+  logoUrl          String?
+  gstNumber        String?
+  verified         Boolean  @default(false)
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+}
+
+model RefreshToken {
+  id        String    @id @default(cuid())
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash String    @unique
+  userAgent String?
+  ipAddress String?
+  expiresAt DateTime
+  revokedAt DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([userId])
+  @@index([expiresAt])
+}
+
+model VerificationToken {
+  id        String    @id @default(cuid())
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  purpose   String    // EMAIL_VERIFY | PHONE_VERIFY | PASSWORD_RESET
+  tokenHash String    @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([userId, purpose])
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Tournaments, Teams & Players
+// ─────────────────────────────────────────────────────────────────────────────
+
+model Tournament {
+  id                 String               @id @default(cuid())
+  organizerId        String
+  organizer          User                 @relation("OrganizerTournaments", fields: [organizerId], references: [id])
+  name               String
+  slug               String               @unique
+  description        String?
+  logoUrl            String?
+  bannerUrl          String?
+  location           String
+  city               String?
+  state              String?
+  startDate          DateTime
+  endDate            DateTime
+  format             TournamentFormat     @default(T20)
+  structure          TournamentStructure  @default(LEAGUE_KNOCKOUT)
+  oversPerInnings    Int                  @default(20)
+  maxTeams           Int?
+  registrationStatus RegistrationStatus   @default(OPEN)
+  visibility         TournamentVisibility @default(PUBLIC)
+  status             String               @default("ACTIVE") // DRAFT | ACTIVE | COMPLETED | ARCHIVED
+  championTeamId     String?
+  customBrandColor   String?
+  isDemo             Boolean              @default(false)
+  deletedAt          DateTime?
+  createdAt          DateTime             @default(now())
+  updatedAt          DateTime             @updatedAt
+
+  registrations TournamentRegistration[]
+  matches       Match[]
+
+  @@index([organizerId])
+  @@index([visibility, status])
+  @@index([startDate])
+  @@index([deletedAt])
+}
+
+model Team {
+  id           String    @id @default(cuid())
+  ownerId      String
+  owner        User      @relation("TeamOwner", fields: [ownerId], references: [id])
+  name         String
+  shortName    String
+  logoUrl      String?
+  city         String?
+  captainName  String?
+  viceCaptain  String?
+  managerName  String?
+  managerPhone String?
+  isDemo       Boolean   @default(false)
+  deletedAt    DateTime?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  registrations  TournamentRegistration[]
+  roster         TeamPlayer[]
+  matchesAsTeamA Match[]                  @relation("MatchTeamA")
+  matchesAsTeamB Match[]                  @relation("MatchTeamB")
+  tossWins       Match[]                  @relation("MatchTossWinner")
+  matchWins      Match[]                  @relation("MatchWinner")
+  battingInnings Innings[]                @relation("BattingTeam")
+  bowlingInnings Innings[]                @relation("BowlingTeam")
+
+  @@index([ownerId])
+  @@index([name])
+  @@index([deletedAt])
+}
+
+model TournamentRegistration {
+  id           String                @id @default(cuid())
+  tournamentId String
+  tournament   Tournament            @relation(fields: [tournamentId], references: [id], onDelete: Cascade)
+  teamId       String
+  team         Team                  @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  status       TeamRegistrationState @default(APPROVED)
+  groupName    String?
+  seedNumber   Int?
+  registeredAt DateTime              @default(now())
+  updatedAt    DateTime              @updatedAt
+
+  @@unique([tournamentId, teamId])
+  @@index([tournamentId])
+  @@index([teamId])
+}
+
+model Player {
+  id           String       @id @default(cuid())
+  fullName     String
+  phone        String?
+  email        String?
+  photoUrl     String?
+  dateOfBirth  DateTime?
+  battingStyle BattingStyle @default(RIGHT_HAND)
+  bowlingStyle BowlingStyle @default(RIGHT_ARM_MEDIUM)
+  playingRole  PlayingRole  @default(BATTER)
+  jerseyNumber Int?
+  city         String?
+  isDemo       Boolean      @default(false)
+  deletedAt    DateTime?
+  createdAt    DateTime     @default(now())
+  updatedAt    DateTime     @updatedAt
+
+  teams           TeamPlayer[]
+  battingScores   BattingScore[]
+  bowlingScores   BowlingScore[]
+  deliveriesFaced Delivery[]     @relation("BatsmanDeliveries")
+  deliveriesNonSt Delivery[]     @relation("NonStrikerDeliveries")
+  deliveriesBowld Delivery[]     @relation("BowlerDeliveries")
+  dismissals      Delivery[]     @relation("DismissedDeliveries")
+  fieldingEvents  Delivery[]     @relation("FielderDeliveries")
+
+  @@index([fullName])
+  @@index([phone])
+  @@index([deletedAt])
+}
+
+model TeamPlayer {
+  id            String    @id @default(cuid())
+  teamId        String
+  team          Team      @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  playerId      String
+  player        Player    @relation(fields: [playerId], references: [id], onDelete: Cascade)
+  jerseyNumber  Int?
+  isCaptain     Boolean   @default(false)
+  isViceCaptain Boolean   @default(false)
+  joinedAt      DateTime  @default(now())
+  leftAt        DateTime?
+
+  @@unique([teamId, playerId])
+  @@index([teamId])
+  @@index([playerId])
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Matches, Officials & Live Scoring Engine
+// ─────────────────────────────────────────────────────────────────────────────
+
+model Match {
+  id              String           @id @default(cuid())
+  tournamentId    String
+  tournament      Tournament       @relation(fields: [tournamentId], references: [id], onDelete: Cascade)
+  matchNumber     Int?
+  roundName       String?          // League, Quarter Final, Semi Final, Final
+  teamAId         String
+  teamA           Team             @relation("MatchTeamA", fields: [teamAId], references: [id])
+  teamBId         String
+  teamB           Team             @relation("MatchTeamB", fields: [teamBId], references: [id])
+  venue           String
+  scheduledAt     DateTime
+  format          TournamentFormat @default(T20)
+  oversPerInnings Int              @default(20)
+  status          MatchStatus      @default(SCHEDULED)
+  tossWinnerId    String?
+  tossWinner      Team?            @relation("MatchTossWinner", fields: [tossWinnerId], references: [id])
+  tossDecision    String?          // BAT | BOWL
+  winnerTeamId    String?
+  winnerTeam      Team?            @relation("MatchWinner", fields: [winnerTeamId], references: [id])
+  resultText      String?
+  isPublic        Boolean          @default(true)
+  isDemo          Boolean          @default(false)
+  startedAt       DateTime?
+  completedAt     DateTime?
+  deletedAt       DateTime?
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @updatedAt
+
+  officials    MatchOfficial[]
+  innings      Innings[]
+  commentary   Commentary[]
+  cameraStream CameraStream?
+  recordings   Recording[]
+
+  @@index([tournamentId])
+  @@index([status])
+  @@index([scheduledAt])
+  @@index([deletedAt])
+}
+
+model MatchOfficial {
+  id        String   @id @default(cuid())
+  matchId   String
+  match     Match    @relation(fields: [matchId], references: [id], onDelete: Cascade)
+  name      String
+  role      String   // UMPIRE_1 | UMPIRE_2 | THIRD_UMPIRE | MATCH_REFEREE | SCORER
+  phone     String?
+  createdAt DateTime @default(now())
+
+  @@index([matchId])
+}
+
+model Innings {
+  id                  String    @id @default(cuid())
+  matchId             String
+  match               Match     @relation(fields: [matchId], references: [id], onDelete: Cascade)
+  inningsNumber       Int       // 1 or 2 (or super over 3/4)
+  battingTeamId       String
+  battingTeam         Team      @relation("BattingTeam", fields: [battingTeamId], references: [id])
+  bowlingTeamId       String
+  bowlingTeam         Team      @relation("BowlingTeam", fields: [bowlingTeamId], references: [id])
+  oversLimit          Int       @default(20)
+  targetRuns          Int?
+  totalRuns           Int       @default(0)
+  totalWickets        Int       @default(0)
+  legalBalls          Int       @default(0)
+  extrasWides         Int       @default(0)
+  extrasNoBalls       Int       @default(0)
+  extrasByes          Int       @default(0)
+  extrasLegByes       Int       @default(0)
+  extrasPenalty       Int       @default(0)
+  openingStrikerId    String?
+  openingNonStrikerId String?
+  openingBowlerId     String?
+  currentStrikerId    String?
+  currentNonStrikerId String?
+  currentBowlerId     String?
+  isCompleted         Boolean   @default(false)
+  completedAt         DateTime?
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
+
+  deliveries    Delivery[]
+  battingScores BattingScore[]
+  bowlingScores BowlingScore[]
+  partnerships  Partnership[]
+  commentary    Commentary[]
+
+  @@unique([matchId, inningsNumber])
+  @@index([matchId])
+}
+
+model Delivery {
+  id                String     @id @default(cuid())
+  inningsId         String
+  innings           Innings    @relation(fields: [inningsId], references: [id], onDelete: Cascade)
+  sequenceNumber    Int
+  overNumber        Int
+  ballInOver        Int
+  batsmanId         String
+  batsman           Player     @relation("BatsmanDeliveries", fields: [batsmanId], references: [id])
+  nonStrikerId      String
+  nonStriker        Player     @relation("NonStrikerDeliveries", fields: [nonStrikerId], references: [id])
+  bowlerId          String
+  bowler            Player     @relation("BowlerDeliveries", fields: [bowlerId], references: [id])
+  runsOffBat        Int        @default(0)
+  extraRuns         Int        @default(0)
+  extraType         ExtraType  @default(NONE)
+  penaltyRuns       Int        @default(0)
+  isWicket          Boolean    @default(false)
+  wicketType        WicketType @default(NONE)
+  dismissedPlayerId String?
+  dismissedPlayer   Player?    @relation("DismissedDeliveries", fields: [dismissedPlayerId], references: [id])
+  fielderId         String?
+  fielder           Player?    @relation("FielderDeliveries", fields: [fielderId], references: [id])
+  nextBatsmanId     String?
+  commentaryText    String?
+  scoredById        String?
+  scoredBy          User?      @relation("ScoredByUser", fields: [scoredById], references: [id])
+  isDeleted         Boolean    @default(false)
+  createdAt         DateTime   @default(now())
+  updatedAt         DateTime   @updatedAt
+
+  corrections ScoreCorrection[]
+  commentary  Commentary[]
+
+  @@index([inningsId, sequenceNumber])
+  @@index([inningsId, isDeleted])
+}
+
+model BattingScore {
+  id                 String     @id @default(cuid())
+  inningsId          String
+  innings            Innings    @relation(fields: [inningsId], references: [id], onDelete: Cascade)
+  playerId           String
+  player             Player     @relation(fields: [playerId], references: [id])
+  battingOrder       Int        @default(1)
+  runs               Int        @default(0)
+  balls              Int        @default(0)
+  fours              Int        @default(0)
+  sixes              Int        @default(0)
+  strikeRate         Float      @default(0)
+  isOut              Boolean    @default(false)
+  isRetiredHurt      Boolean    @default(false)
+  wicketType         WicketType @default(NONE)
+  dismissalBowlerId  String?
+  dismissalFielderId String?
+  updatedAt          DateTime   @updatedAt
+
+  @@unique([inningsId, playerId])
+  @@index([inningsId])
+  @@index([playerId])
+}
+
+model BowlingScore {
+  id           String   @id @default(cuid())
+  inningsId    String
+  innings      Innings  @relation(fields: [inningsId], references: [id], onDelete: Cascade)
+  playerId     String
+  player       Player   @relation(fields: [playerId], references: [id])
+  legalBalls   Int      @default(0)
+  overs        String   @default("0.0")
+  maidens      Int      @default(0)
+  runsConceded Int      @default(0)
+  wickets      Int      @default(0)
+  wides        Int      @default(0)
+  noBalls      Int      @default(0)
+  economy      Float    @default(0)
+  updatedAt    DateTime @updatedAt
+
+  @@unique([inningsId, playerId])
+  @@index([inningsId])
+  @@index([playerId])
+}
+
+model Partnership {
+  id           String   @id @default(cuid())
+  inningsId    String
+  innings      Innings  @relation(fields: [inningsId], references: [id], onDelete: Cascade)
+  wicketNumber Int
+  batterOneId  String
+  batterTwoId  String
+  runs         Int      @default(0)
+  balls        Int      @default(0)
+  isCurrent    Boolean  @default(false)
+  updatedAt    DateTime @updatedAt
+
+  @@index([inningsId])
+}
+
+model ScoreCorrection {
+  id            String    @id @default(cuid())
+  deliveryId    String?
+  delivery      Delivery? @relation(fields: [deliveryId], references: [id], onDelete: SetNull)
+  matchId       String
+  inningsId     String
+  action        String    // UNDO | EDIT | DELETE | MANUAL_ADJUST
+  reason        String
+  previousState Json
+  newState      Json?
+  correctedById String
+  correctedBy   User      @relation("CorrectedByUser", fields: [correctedById], references: [id])
+  createdAt     DateTime  @default(now())
+
+  @@index([matchId])
+  @@index([inningsId])
+}
+
+model Commentary {
+  id         String    @id @default(cuid())
+  matchId    String
+  match      Match     @relation(fields: [matchId], references: [id], onDelete: Cascade)
+  inningsId  String?
+  innings    Innings?  @relation(fields: [inningsId], references: [id], onDelete: Cascade)
+  deliveryId String?
+  delivery   Delivery? @relation(fields: [deliveryId], references: [id], onDelete: SetNull)
+  overBall   String?
+  text       String
+  isEvent    Boolean   @default(false)
+  eventTag   String?   // FOUR | SIX | WICKET | MILESTONE | INNINGS
+  createdAt  DateTime  @default(now())
+
+  @@index([matchId, createdAt])
+  @@index([inningsId])
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Subscriptions, Payments & Invoices
+// ─────────────────────────────────────────────────────────────────────────────
+
+model SubscriptionPlan {
+  id                     String   @id @default(cuid())
+  code                   PlanCode @unique
+  name                   String
+  tagline                String?
+  monthlyPriceInr        Int      @default(0)
+  annualPriceInr         Int      @default(0)
+  maxActiveTournaments   Int?     // null = unlimited
+  maxTeamsPerTournament  Int?
+  maxPlayersPerTeam      Int?
+  maxSimultaneousCameras Int      @default(0)
+  allowCameraSwitching   Boolean  @default(false)
+  allowHdStreaming       Boolean  @default(false)
+  allowRecording         Boolean  @default(false)
+  allowReplays           Boolean  @default(false)
+  allowHighlights        Boolean  @default(false)
+  allowCustomBranding    Boolean  @default(false)
+  allowAdvancedAnalytics Boolean  @default(false)
+  allowPrioritySupport   Boolean  @default(false)
+  features               Json     // string[]
+  isActive               Boolean  @default(true)
+  createdAt              DateTime @default(now())
+  updatedAt              DateTime @updatedAt
+
+  subscriptions Subscription[]
+}
+
+model Subscription {
+  id                     String             @id @default(cuid())
+  userId                 String
+  user                   User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  planId                 String
+  plan                   SubscriptionPlan   @relation(fields: [planId], references: [id])
+  billingCycle           BillingCycle       @default(MONTHLY)
+  status                 SubscriptionStatus @default(ACTIVE)
+  currentPeriodStart     DateTime           @default(now())
+  currentPeriodEnd       DateTime?
+  cancelAtPeriodEnd      Boolean            @default(false)
+  cancelledAt            DateTime?
+  razorpaySubscriptionId String?
+  createdAt              DateTime           @default(now())
+  updatedAt              DateTime           @updatedAt
+
+  payments Payment[]
+  invoices Invoice[]
+
+  @@index([userId, status])
+  @@index([planId])
+}
+
+model Payment {
+  id                String        @id @default(cuid())
+  userId            String
+  user              User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  subscriptionId    String?
+  subscription      Subscription? @relation(fields: [subscriptionId], references: [id])
+  planCode          PlanCode
+  billingCycle      BillingCycle  @default(MONTHLY)
+  amountInr         Int           // in INR rupees
+  amountPaise       Int           // in paise for Razorpay
+  currency          String        @default("INR")
+  status            PaymentStatus @default(CREATED)
+  mode              String        @default("TEST") // TEST | LIVE
+  razorpayOrderId   String?       @unique
+  razorpayPaymentId String?       @unique
+  razorpaySignature String?
+  failureReason     String?
+  refundStatus      String?
+  metadata          Json?
+  createdAt         DateTime      @default(now())
+  updatedAt         DateTime      @updatedAt
+
+  invoice Invoice?
+
+  @@index([userId])
+  @@index([status])
+  @@index([razorpayOrderId])
+}
+
+model Invoice {
+  id             String        @id @default(cuid())
+  invoiceNumber  String        @unique
+  userId         String
+  user           User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  subscriptionId String?
+  subscription   Subscription? @relation(fields: [subscriptionId], references: [id])
+  paymentId      String?       @unique
+  payment        Payment?      @relation(fields: [paymentId], references: [id])
+  subtotalInr    Int
+  taxInr         Int           @default(0)
+  totalInr       Int
+  currency       String        @default("INR")
+  status         String        @default("PAID") // ISSUED | PAID | VOID | REFUNDED
+  issuedAt       DateTime      @default(now())
+  paidAt         DateTime?
+  billingAddress Json?
+  createdAt      DateTime      @default(now())
+
+  @@index([userId])
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Camera Studio, Streaming & Recordings
+// ─────────────────────────────────────────────────────────────────────────────
+
+model CameraStream {
+  id                  String       @id @default(cuid())
+  matchId             String       @unique
+  match               Match        @relation(fields: [matchId], references: [id], onDelete: Cascade)
+  provider            String       @default("unconfigured") // unconfigured | livekit | mux | ivs
+  status              StreamStatus @default(UNCONFIGURED)
+  activeSourceId      String?
+  playbackUrl         String?
+  lowLatencyEnabled   Boolean      @default(true)
+  isPrivate           Boolean      @default(false)
+  recordingEnabled    Boolean      @default(false)
+  viewerCount         Int          @default(0)
+  startedAt           DateTime?
+  endedAt             DateTime?
+  retentionExpiresAt  DateTime?
+  createdAt           DateTime     @default(now())
+  updatedAt           DateTime     @updatedAt
+
+  sources    CameraSource[]
+  recordings Recording[]
+
+  @@index([status])
+}
+
+model CameraSource {
+  id                 String           @id @default(cuid())
+  cameraStreamId     String
+  cameraStream       CameraStream     @relation(fields: [cameraStreamId], references: [id], onDelete: Cascade)
+  label              String           // Main Pitch Cam, Bowler End, Fine Leg, Drone
+  type               CameraSourceType @default(MOBILE_WEBRTC)
+  isPrimary          Boolean          @default(false)
+  status             StreamStatus     @default(OFFLINE)
+  rtmpIngestUrl      String?
+  encryptedStreamKey String?          // AES-256-GCM encrypted server-side
+  playbackUrl        String?
+  resolution         String?          // 720p | 1080p
+  bitrateKbps        Int?
+  lastHeartbeatAt    DateTime?
+  createdAt          DateTime         @default(now())
+  updatedAt          DateTime         @updatedAt
+
+  @@index([cameraStreamId])
+}
+
+model Recording {
+  id             String        @id @default(cuid())
+  matchId        String
+  match          Match         @relation(fields: [matchId], references: [id], onDelete: Cascade)
+  cameraStreamId String?
+  cameraStream   CameraStream? @relation(fields: [cameraStreamId], references: [id], onDelete: SetNull)
+  title          String
+  kind           String        @default("FULL_MATCH") // FULL_MATCH | HIGHLIGHT | REPLAY
+  durationSec    Int?
+  storageUrl     String?
+  thumbnailUrl   String?
+  sizeBytes      BigInt?
+  status         String        @default("PENDING") // PENDING | PROCESSING | READY | DELETED
+  expiresAt      DateTime?
+  createdAt      DateTime      @default(now())
+
+  @@index([matchId])
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Notifications, Audit Logs & Platform Settings
+// ─────────────────────────────────────────────────────────────────────────────
+
+model Notification {
+  id        String           @id @default(cuid())
+  userId    String
+  user      User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  type      NotificationType @default(ANNOUNCEMENT)
+  title     String
+  message   String
+  linkUrl   String?
+  channel   String           @default("IN_APP") // IN_APP | EMAIL | PUSH
+  isRead    Boolean          @default(false)
+  readAt    DateTime?
+  createdAt DateTime         @default(now())
+
+  @@index([userId, isRead])
+  @@index([createdAt])
+}
+
+model AuditLog {
+  id         String   @id @default(cuid())
+  actorId    String?
+  actor      User?    @relation(fields: [actorId], references: [id], onDelete: SetNull)
+  action     String
+  entityType String
+  entityId   String?
+  metadata   Json?
+  ipAddress  String?
+  userAgent  String?
+  createdAt  DateTime @default(now())
+
+  @@index([actorId])
+  @@index([entityType, entityId])
+  @@index([createdAt])
+}
+
+model PlatformSetting {
+  id          String   @id @default(cuid())
+  key         String   @unique
+  value       Json
+  description String?
+  updatedAt   DateTime @updatedAt
+}
