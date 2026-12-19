@@ -24,6 +24,7 @@ import {
   Building2,
   SlidersHorizontal,
   ScrollText,
+  ClipboardList,
 } from 'lucide-react';
 import { CricNexaLogo } from '@/components/brand/CricNexaLogo';
 import { useAuth } from '@/components/auth/AuthProvider';
@@ -36,6 +37,7 @@ const organizerSidebarItems = [
   { href: '/tournaments', label: 'Tournaments', icon: Trophy },
   { href: '/teams', label: 'Teams', icon: Users },
   { href: '/players', label: 'Players', icon: UserCheck },
+  { href: '/scorers', label: 'Scorers', icon: ClipboardList },
   { href: '/matches', label: 'Matches', icon: CalendarDays },
   { href: '/matches?tab=live', label: 'Live Scoring', icon: Radio },
   { href: '/matches?tab=camera', label: 'Camera Studio', icon: Video },
@@ -45,6 +47,12 @@ const organizerSidebarItems = [
   { href: '/notifications', label: 'Notifications', icon: Bell },
   { href: '/profile', label: 'Profile', icon: User },
   { href: '/settings', label: 'Settings', icon: Settings },
+];
+
+// Minimal sidebar strictly for assigned Match Scorers
+const scorerSidebarItems = [
+  { href: '/scorer', label: 'Assigned Matches', icon: Radio },
+  { href: '/profile', label: 'Profile', icon: User },
 ];
 
 // Business & Governance sidebar strictly for Super Admin (NO cricket ops!)
@@ -115,13 +123,14 @@ function DashboardShellInner({
   }
 
   const isSuperAdmin = user.role === 'SUPER_ADMIN';
+  const isScorer = user.role === 'SCORER';
   const planCode = user.activeSubscription?.plan?.code || 'FREE';
   const currentTab = searchParams.get('tab') || 'overview';
 
   const SidebarContent = (
     <div className="flex flex-col h-full bg-burgundy text-cream">
       <div className="px-5 h-20 flex items-center justify-between border-b border-cream/10">
-        <Link href={isSuperAdmin ? '/admin' : '/'}>
+        <Link href={isSuperAdmin ? '/admin' : isScorer ? '/scorer' : '/'}>
           <CricNexaLogo variant="dark" size="sm" />
         </Link>
         <button className="lg:hidden text-cream/80 hover:text-cream" onClick={() => setMobileOpen(false)}>
@@ -132,7 +141,7 @@ function DashboardShellInner({
       <div className="px-4 pt-4 pb-2">
         <span className="inline-flex items-center gap-1.5 rounded-full bg-cream/10 border border-rose/25 px-3 py-1 text-[10px] font-bold uppercase tracking-widest text-rose">
           <ShieldCheck className="h-3 w-3" />
-          {isSuperAdmin ? 'Platform Super Admin' : 'Organizer Console'}
+          {isSuperAdmin ? 'Platform Super Admin' : isScorer ? 'Match Scorer' : 'Organizer Console'}
         </span>
       </div>
 
@@ -161,7 +170,7 @@ function DashboardShellInner({
                 </Link>
               );
             })
-          : organizerSidebarItems.map((item) => {
+          : (isScorer ? scorerSidebarItems : organizerSidebarItems).map((item) => {
               const baseHref = item.href.split('?')[0];
               const active = pathname === baseHref && !item.href.includes('?tab=');
               const Icon = item.icon;
@@ -190,7 +199,7 @@ function DashboardShellInner({
             <p className="text-sm font-semibold text-cream truncate">{user.fullName}</p>
             <p className="text-[11px] text-rose/80 truncate">{user.role.replace('_', ' ')}</p>
           </div>
-          {!isSuperAdmin && <Badge variant="rose" className="shrink-0">{planCode}</Badge>}
+          {!isSuperAdmin && !isScorer && <Badge variant="rose" className="shrink-0">{planCode}</Badge>}
         </div>
         <button
           onClick={handleLogout}

@@ -25,7 +25,6 @@ import { SessionUser, useAuth } from '@/components/auth/AuthProvider';
 
 const roleOptions = [
   { value: 'ORGANIZER', label: 'Organizer', icon: Trophy },
-  { value: 'SCORER', label: 'Scorer', icon: Radio },
   { value: 'VIEWER', label: 'Viewer', icon: Users },
 ] as const;
 
@@ -121,7 +120,7 @@ export default function RegisterPage() {
                 {/* Role Pill Selector */}
                 <div>
                   <label className="cn-label">I am joining as</label>
-                  <div className="grid grid-cols-3 gap-2">
+                  <div className="grid grid-cols-2 gap-2.5">
                     {roleOptions.map((opt) => {
                       const Icon = opt.icon;
                       const active = form.role === opt.value;
@@ -142,6 +141,9 @@ export default function RegisterPage() {
                       );
                     })}
                   </div>
+                  <p className="text-[11px] text-charcoal-light mt-1.5">
+                    Match scorers are added directly by Tournament Organizers — sign in once invited.
+                  </p>
                 </div>
 
                 <div>

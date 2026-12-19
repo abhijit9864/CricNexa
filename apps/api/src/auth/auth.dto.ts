@@ -22,7 +22,7 @@ export class RegisterDto {
   organizationName?: string;
 
   @IsOptional()
-  @IsEnum([RoleName.ORGANIZER, RoleName.SCORER, RoleName.VIEWER])
+  @IsEnum([RoleName.ORGANIZER, RoleName.VIEWER])
   role?: RoleName;
 }
 

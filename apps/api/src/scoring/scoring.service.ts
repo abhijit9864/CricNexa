@@ -1,5 +1,5 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
-import { ExtraType, MatchStatus, Prisma, WicketType } from '@cricnexa/database';
+import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { ExtraType, MatchStatus, Prisma, RoleName, WicketType } from '@cricnexa/database';
 import {
   calculateInnings,
   calculateMatchResult,
@@ -19,6 +19,18 @@ export class ScoringService {
     private readonly gateway: ScoringGateway,
   ) {}
 
+  async assertCanScoreMatch(user: AuthUser, matchId: string) {
+    const match = await this.prisma.match.findFirst({
+      where: { id: matchId, deletedAt: null },
+      include: { tournament: { select: { organizerId: true } } },
+    });
+    if (!match) throw new NotFoundException('Match not found.');
+    if (user.role === RoleName.SUPER_ADMIN) return;
+    if (user.role === RoleName.ORGANIZER && match.tournament.organizerId === user.id) return;
+    if (user.role === RoleName.SCORER && match.assignedScorerId === user.id) return;
+    throw new ForbiddenException('You are not authorized to score this match. Only the organizer or assigned scorer may score.');
+  }
+
   async getMatchSnapshot(matchId: string) {
     const match = await this.prisma.match.findFirst({
       where: { id: matchId, deletedAt: null },
@@ -26,6 +38,7 @@ export class ScoringService {
         tournament: { select: { id: true, name: true, location: true, format: true, oversPerInnings: true, isDemo: true } },
         teamA: { include: { roster: { where: { leftAt: null }, include: { player: true } } } },
         teamB: { include: { roster: { where: { leftAt: null }, include: { player: true } } } },
+        matchPlayers: { where: { isPlaying: true }, select: { teamId: true, playerId: true } },
         innings: {
           orderBy: { inningsNumber: 'asc' },
           include: {
@@ -45,6 +58,12 @@ export class ScoringService {
     const playerNameMap = new Map<string, string>();
     for (const r of match.teamA.roster) playerNameMap.set(r.playerId, r.player.fullName);
     for (const r of match.teamB.roster) playerNameMap.set(r.playerId, r.player.fullName);
+
+    // Filter scoring rosters to the match's selected Playing XI when defined
+    const xiTeamAIds = new Set(match.matchPlayers.filter((mp) => mp.teamId === match.teamAId).map((mp) => mp.playerId));
+    const xiTeamBIds = new Set(match.matchPlayers.filter((mp) => mp.teamId === match.teamBId).map((mp) => mp.playerId));
+    const filteredTeamARoster = xiTeamAIds.size > 0 ? match.teamA.roster.filter((r) => xiTeamAIds.has(r.playerId)) : match.teamA.roster;
+    const filteredTeamBRoster = xiTeamBIds.size > 0 ? match.teamB.roster.filter((r) => xiTeamBIds.has(r.playerId)) : match.teamB.roster;
 
     const inningsSnapshots = match.innings.map((inn) => {
       const calc = calculateInnings(
@@ -133,8 +152,8 @@ export class ScoringService {
         resultText: match.resultText,
         isDemo: match.isDemo,
         tournament: match.tournament,
-        teamA: match.teamA,
-        teamB: match.teamB,
+        teamA: { ...match.teamA, roster: filteredTeamARoster },
+        teamB: { ...match.teamB, roster: filteredTeamBRoster },
       },
       innings: inningsSnapshots,
       activeInnings,

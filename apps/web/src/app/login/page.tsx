@@ -29,7 +29,8 @@ export default function LoginPage() {
       });
       if (res.data) {
         setSession(res.data.user, res.data.tokens.accessToken);
-        router.push(res.data.user.role === 'SUPER_ADMIN' ? '/admin' : '/dashboard');
+        const role = res.data.user.role;
+        router.push(role === 'SUPER_ADMIN' ? '/admin' : role === 'SCORER' ? '/scorer' : '/dashboard');
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to sign in.');

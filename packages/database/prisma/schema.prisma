@@ -179,9 +179,13 @@ model User {
   passwordHash     String
   fullName         String
   avatarUrl        String?
-  roleId           String
-  role             Role      @relation(fields: [roleId], references: [id])
-  isEmailVerified  Boolean   @default(false)
+  roleId               String
+  role                 Role      @relation(fields: [roleId], references: [id])
+  createdByOrganizerId String?
+  createdByOrganizer   User?     @relation("OrganizerScorers", fields: [createdByOrganizerId], references: [id])
+  managedScorers       User[]    @relation("OrganizerScorers")
+  assignedMatches      Match[]   @relation("MatchAssignedScorer")
+  isEmailVerified      Boolean   @default(false)
   isPhoneVerified  Boolean   @default(false)
   isSuspended      Boolean   @default(false)
   suspendedReason  String?
@@ -207,6 +211,7 @@ model User {
   @@index([email])
   @@index([phone])
   @@index([roleId])
+  @@index([createdByOrganizerId])
   @@index([deletedAt])
 }
 
@@ -363,6 +368,7 @@ model Player {
   updatedAt    DateTime     @updatedAt
 
   teams           TeamPlayer[]
+  matchSquads     MatchPlayer[]
   battingScores   BattingScore[]
   bowlingScores   BowlingScore[]
   deliveriesFaced Delivery[]     @relation("BatsmanDeliveries")
@@ -416,9 +422,11 @@ model Match {
   tossWinnerId    String?
   tossWinner      Team?            @relation("MatchTossWinner", fields: [tossWinnerId], references: [id])
   tossDecision    String?          // BAT | BOWL
-  winnerTeamId    String?
-  winnerTeam      Team?            @relation("MatchWinner", fields: [winnerTeamId], references: [id])
-  resultText      String?
+  winnerTeamId     String?
+  winnerTeam       Team?            @relation("MatchWinner", fields: [winnerTeamId], references: [id])
+  assignedScorerId String?
+  assignedScorer   User?            @relation("MatchAssignedScorer", fields: [assignedScorerId], references: [id])
+  resultText       String?
   isPublic        Boolean          @default(true)
   isDemo          Boolean          @default(false)
   startedAt       DateTime?
@@ -428,6 +436,7 @@ model Match {
   updatedAt       DateTime         @updatedAt
 
   officials    MatchOfficial[]
+  matchPlayers MatchPlayer[]
   innings      Innings[]
   commentary   Commentary[]
   cameraStream CameraStream?
@@ -436,7 +445,22 @@ model Match {
   @@index([tournamentId])
   @@index([status])
   @@index([scheduledAt])
+  @@index([assignedScorerId])
   @@index([deletedAt])
+}
+
+model MatchPlayer {
+  id        String   @id @default(cuid())
+  matchId   String
+  match     Match    @relation(fields: [matchId], references: [id], onDelete: Cascade)
+  teamId    String
+  playerId  String
+  player    Player   @relation(fields: [playerId], references: [id], onDelete: Cascade)
+  isPlaying Boolean  @default(true)
+  createdAt DateTime @default(now())
+
+  @@unique([matchId, playerId])
+  @@index([matchId, teamId])
 }
 
 model MatchOfficial {

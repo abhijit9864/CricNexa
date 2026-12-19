@@ -55,9 +55,8 @@ export class AuthService {
       }
     }
 
-    // Never allow self-registration as SUPER_ADMIN
-    const requestedRole =
-      dto.role === RoleName.SCORER || dto.role === RoleName.VIEWER ? dto.role : RoleName.ORGANIZER;
+    // Never allow self-registration as SUPER_ADMIN or SCORER (scorers are created by Organizers)
+    const requestedRole = dto.role === RoleName.VIEWER ? RoleName.VIEWER : RoleName.ORGANIZER;
 
     let role = await this.prisma.role.findUnique({ where: { name: requestedRole } });
     if (!role) {

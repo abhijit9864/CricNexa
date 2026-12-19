@@ -40,6 +40,8 @@ export class MatchesController {
     if (status) where.status = status;
     if (user.role === RoleName.ORGANIZER) {
       where.tournament = { organizerId: user.id };
+    } else if (user.role === RoleName.SCORER) {
+      where.assignedScorerId = user.id;
     }
     return this.prisma.match.findMany({
       where,
@@ -47,7 +49,9 @@ export class MatchesController {
         tournament: { select: { id: true, name: true } },
         teamA: true,
         teamB: true,
+        assignedScorer: { select: { id: true, fullName: true, email: true } },
         innings: { orderBy: { inningsNumber: 'asc' } },
+        matchPlayers: { select: { teamId: true, playerId: true, isPlaying: true } },
       },
       orderBy: { scheduledAt: 'desc' },
       take: 100,
@@ -95,6 +99,9 @@ export class MatchesController {
       oversPerInnings?: number;
       roundName?: string;
       matchNumber?: number;
+      teamAPlayerIds?: string[];
+      teamBPlayerIds?: string[];
+      assignedScorerId?: string | null;
     },
   ) {
     if (body.teamAId === body.teamBId) {
@@ -105,20 +112,50 @@ export class MatchesController {
     if (tournament.organizerId !== user.id && user.role !== RoleName.SUPER_ADMIN) {
       throw new ForbiddenException('You can only schedule matches inside your own tournaments.');
     }
+    if (body.assignedScorerId) {
+      const scorer = await this.prisma.user.findFirst({
+        where: { id: body.assignedScorerId, deletedAt: null, role: { name: RoleName.SCORER } },
+      });
+      if (!scorer || (scorer.createdByOrganizerId !== user.id && user.role !== RoleName.SUPER_ADMIN)) {
+        throw new ForbiddenException('You can only assign scorers from your own organization.');
+      }
+    }
+    const teamAIds = Array.from(new Set(body.teamAPlayerIds ?? []));
+    const teamBIds = Array.from(new Set(body.teamBPlayerIds ?? []));
+    if (teamAIds.length > 11 || teamBIds.length > 11) {
+      throw new BadRequestException('Playing XI cannot exceed 11 players per team.');
+    }
     const format = body.format ?? TournamentFormat.T20;
-    return this.prisma.match.create({
-      data: {
-        tournamentId: body.tournamentId,
-        teamAId: body.teamAId,
-        teamBId: body.teamBId,
-        venue: body.venue.trim(),
-        scheduledAt: new Date(body.scheduledAt),
-        format,
-        oversPerInnings: body.oversPerInnings ?? FORMAT_OVERS_MAP[format] ?? 20,
-        roundName: body.roundName ?? 'League Stage',
-        matchNumber: body.matchNumber ?? null,
-      },
-      include: { teamA: true, teamB: true, tournament: true },
+    return this.prisma.$transaction(async (tx) => {
+      const created = await tx.match.create({
+        data: {
+          tournamentId: body.tournamentId,
+          teamAId: body.teamAId,
+          teamBId: body.teamBId,
+          venue: body.venue.trim(),
+          scheduledAt: new Date(body.scheduledAt),
+          format,
+          oversPerInnings: body.oversPerInnings ?? FORMAT_OVERS_MAP[format] ?? 20,
+          roundName: body.roundName ?? 'League Stage',
+          matchNumber: body.matchNumber ?? null,
+          assignedScorerId: body.assignedScorerId || null,
+        },
+        include: {
+          teamA: true,
+          teamB: true,
+          tournament: true,
+          assignedScorer: { select: { id: true, fullName: true, email: true } },
+        },
+      });
+
+      const squadRows = [
+        ...teamAIds.map((playerId) => ({ matchId: created.id, teamId: body.teamAId, playerId, isPlaying: true })),
+        ...teamBIds.map((playerId) => ({ matchId: created.id, teamId: body.teamBId, playerId, isPlaying: true })),
+      ];
+      if (squadRows.length > 0) {
+        await tx.matchPlayer.createMany({ data: squadRows });
+      }
+      return created;
     });
   }
 
@@ -166,6 +203,9 @@ export class MatchesController {
       oversPerInnings?: number;
       roundName?: string;
       status?: MatchStatus;
+      teamAPlayerIds?: string[];
+      teamBPlayerIds?: string[];
+      assignedScorerId?: string | null;
     },
   ) {
     const existing = await this.prisma.match.findFirst({
@@ -176,6 +216,42 @@ export class MatchesController {
     if (existing.tournament.organizerId !== user.id && user.role !== RoleName.SUPER_ADMIN) {
       throw new ForbiddenException('You can only edit matches in your own tournaments.');
     }
+    if (body.assignedScorerId) {
+      const scorer = await this.prisma.user.findFirst({
+        where: { id: body.assignedScorerId, deletedAt: null, role: { name: RoleName.SCORER } },
+      });
+      if (!scorer || (scorer.createdByOrganizerId !== user.id && user.role !== RoleName.SUPER_ADMIN)) {
+        throw new ForbiddenException('You can only assign scorers from your own organization.');
+      }
+    }
+
+    const updateSquad = body.teamAPlayerIds !== undefined || body.teamBPlayerIds !== undefined;
+    if (updateSquad) {
+      const aIds = Array.from(new Set(body.teamAPlayerIds ?? []));
+      const bIds = Array.from(new Set(body.teamBPlayerIds ?? []));
+      if (aIds.length > 11 || bIds.length > 11) {
+        throw new BadRequestException('Playing XI cannot exceed 11 players per team.');
+      }
+      await this.prisma.$transaction(async (tx) => {
+        if (body.teamAPlayerIds !== undefined) {
+          await tx.matchPlayer.deleteMany({ where: { matchId: id, teamId: existing.teamAId } });
+          if (aIds.length > 0) {
+            await tx.matchPlayer.createMany({
+              data: aIds.map((playerId) => ({ matchId: id, teamId: existing.teamAId, playerId, isPlaying: true })),
+            });
+          }
+        }
+        if (body.teamBPlayerIds !== undefined) {
+          await tx.matchPlayer.deleteMany({ where: { matchId: id, teamId: existing.teamBId } });
+          if (bIds.length > 0) {
+            await tx.matchPlayer.createMany({
+              data: bIds.map((playerId) => ({ matchId: id, teamId: existing.teamBId, playerId, isPlaying: true })),
+            });
+          }
+        }
+      });
+    }
+
     return this.prisma.match.update({
       where: { id },
       data: {
@@ -184,8 +260,15 @@ export class MatchesController {
         ...(typeof body.oversPerInnings === 'number' ? { oversPerInnings: body.oversPerInnings } : {}),
         ...(body.roundName !== undefined ? { roundName: body.roundName.trim() } : {}),
         ...(body.status ? { status: body.status } : {}),
+        ...(body.assignedScorerId !== undefined ? { assignedScorerId: body.assignedScorerId || null } : {}),
       },
-      include: { teamA: true, teamB: true, tournament: true },
+      include: {
+        teamA: true,
+        teamB: true,
+        tournament: true,
+        assignedScorer: { select: { id: true, fullName: true, email: true } },
+        matchPlayers: true,
+      },
     });
   }
 

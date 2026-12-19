@@ -18,6 +18,7 @@ export class ScoringController {
   @Post(':matchId/innings/start')
   @ResponseMessage('Innings started.')
   async startInnings(
+    @CurrentUser() user: AuthUser,
     @Param('matchId') matchId: string,
     @Body()
     body: {
@@ -29,6 +30,7 @@ export class ScoringController {
       openingBowlerId: string;
     },
   ) {
+    await this.scoringService.assertCanScoreMatch(user, matchId);
     return this.scoringService.startInnings(matchId, body);
   }
 
@@ -56,6 +58,7 @@ export class ScoringController {
       commentaryText?: string;
     },
   ) {
+    await this.scoringService.assertCanScoreMatch(user, matchId);
     return this.scoringService.recordDelivery(user, matchId, body);
   }
 
@@ -67,13 +70,19 @@ export class ScoringController {
     @Param('matchId') matchId: string,
     @Body() body: { inningsId: string; reason?: string },
   ) {
+    await this.scoringService.assertCanScoreMatch(user, matchId);
     return this.scoringService.undoLastDelivery(user, matchId, body.inningsId, body.reason);
   }
 
   @Roles(RoleName.ORGANIZER, RoleName.SCORER, RoleName.SUPER_ADMIN)
   @Post(':matchId/innings/:inningsId/complete')
   @ResponseMessage('Innings marked completed.')
-  async completeInnings(@Param('matchId') matchId: string, @Param('inningsId') inningsId: string) {
+  async completeInnings(
+    @CurrentUser() user: AuthUser,
+    @Param('matchId') matchId: string,
+    @Param('inningsId') inningsId: string,
+  ) {
+    await this.scoringService.assertCanScoreMatch(user, matchId);
     return this.scoringService.completeInnings(matchId, inningsId);
   }
 

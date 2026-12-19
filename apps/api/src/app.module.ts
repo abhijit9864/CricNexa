@@ -18,6 +18,7 @@ import { StreamingModule } from './streaming/streaming.module';
 import { PaymentsModule } from './payments/payments.module';
 import { AdminModule } from './admin/admin.module';
 import { NotificationsModule } from './notifications/notifications.module';
+import { ScorersModule } from './scorers/scorers.module';
 import { HealthController } from './health.controller';
 
 @Module({
@@ -40,6 +41,7 @@ import { HealthController } from './health.controller';
     PaymentsModule,
     AdminModule,
     NotificationsModule,
+    ScorersModule,
   ],
   controllers: [HealthController],
   providers: [
