@@ -2,7 +2,7 @@
 
 import React, { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
-import { Plus, Search, Trash2, Trophy } from 'lucide-react';
+import { Pencil, Plus, Search, Trash2, Trophy } from 'lucide-react';
 import { DashboardShell } from '@/components/layout/DashboardShell';
 import { AlertBanner, Badge, Button, Card, EmptyState, Modal } from '@/components/ui/primitives';
 import { apiFetch } from '@/lib/api';
@@ -13,6 +13,8 @@ interface TournamentItem {
   name: string;
   location: string;
   city?: string | null;
+  state?: string | null;
+  description?: string | null;
   format: string;
   structure: string;
   oversPerInnings: number;
@@ -31,8 +33,9 @@ export default function TournamentsPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [modalOpen, setModalOpen] = useState(false);
+  const [editingId, setEditingId] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
-  const [form, setForm] = useState({
+  const defaultForm = {
     name: '',
     location: '',
     city: '',
@@ -45,7 +48,8 @@ export default function TournamentsPage() {
     oversPerInnings: 20,
     visibility: 'PUBLIC',
     registrationStatus: 'OPEN',
-  });
+  };
+  const [form, setForm] = useState(defaultForm);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -64,20 +68,48 @@ export default function TournamentsPage() {
     load();
   }, [load]);
 
+  const openCreateModal = () => {
+    setEditingId(null);
+    setForm(defaultForm);
+    setModalOpen(true);
+  };
+
+  const openEditModal = (t: TournamentItem) => {
+    setEditingId(t.id);
+    setForm({
+      name: t.name,
+      location: t.location,
+      city: t.city || '',
+      state: t.state || '',
+      description: t.description || '',
+      startDate: t.startDate.slice(0, 10),
+      endDate: t.endDate.slice(0, 10),
+      format: t.format,
+      structure: t.structure,
+      oversPerInnings: t.oversPerInnings,
+      visibility: t.visibility,
+      registrationStatus: t.registrationStatus,
+    });
+    setModalOpen(true);
+  };
+
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
     setSubmitting(true);
     setError(null);
     try {
-      await apiFetch('/tournaments', {
-        method: 'POST',
-        body: JSON.stringify({ ...form, oversPerInnings: Number(form.oversPerInnings) }),
-      });
+      const body = JSON.stringify({ ...form, oversPerInnings: Number(form.oversPerInnings) });
+      if (editingId) {
+        await apiFetch(`/tournaments/${editingId}`, { method: 'PATCH', body });
+      } else {
+        await apiFetch('/tournaments', { method: 'POST', body });
+      }
       setModalOpen(false);
-      setForm({ ...form, name: '', location: '', description: '' });
+      setEditingId(null);
+      setForm(defaultForm);
       await load();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to create tournament.');
+      setError(err instanceof Error ? err.message : editingId ? 'Unable to update tournament.' : 'Unable to create tournament.');
     } finally {
       setSubmitting(false);
     }
@@ -98,7 +130,7 @@ export default function TournamentsPage() {
       title="Tournaments"
       subtitle="Create and manage T10, T20, 30/40/50-over, or custom cricket competitions."
       actions={
-        <Button size="sm" onClick={() => setModalOpen(true)}>
+        <Button size="sm" onClick={openCreateModal}>
           <Plus className="h-4 w-4" /> Create Tournament
         </Button>
       }
@@ -139,13 +171,22 @@ export default function TournamentsPage() {
                     <Badge variant="outline">{t.visibility}</Badge>
                     {t.isDemo && <Badge variant="muted">DEMO</Badge>}
                   </div>
-                  <button
-                    onClick={() => handleArchive(t.id)}
-                    className="text-charcoal-light hover:text-crimson p-1"
-                    title="Archive tournament"
-                  >
-                    <Trash2 className="h-4 w-4" />
-                  </button>
+                  <div className="flex items-center gap-1">
+                    <button
+                      onClick={() => openEditModal(t)}
+                      className="text-charcoal-light hover:text-burgundy p-1 rounded-lg hover:bg-cream-sand/60"
+                      title="Edit tournament"
+                    >
+                      <Pencil className="h-4 w-4" />
+                    </button>
+                    <button
+                      onClick={() => handleArchive(t.id)}
+                      className="text-charcoal-light hover:text-crimson p-1 rounded-lg hover:bg-crimson/10"
+                      title="Delete tournament"
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </button>
+                  </div>
                 </div>
                 <h3 className="text-lg font-bold text-burgundy">{t.name}</h3>
                 <p className="text-xs text-charcoal-muted mt-1">{t.location}</p>
@@ -168,8 +209,8 @@ export default function TournamentsPage() {
 
       <Modal
         open={modalOpen}
-        onClose={() => setModalOpen(false)}
-        title="Create New Tournament"
+        onClose={() => { setModalOpen(false); setEditingId(null); }}
+        title={editingId ? 'Edit Tournament' : 'Create New Tournament'}
         description="Plan quotas are verified automatically by the backend."
         size="lg"
       >
@@ -255,7 +296,7 @@ export default function TournamentsPage() {
           </div>
           <div className="flex justify-end gap-2 pt-2">
             <Button type="button" variant="outline" onClick={() => setModalOpen(false)}>Cancel</Button>
-            <Button type="submit" loading={submitting}>Create Tournament</Button>
+            <Button type="submit" loading={submitting}>{editingId ? 'Save Changes' : 'Create Tournament'}</Button>
           </div>
         </form>
       </Modal>

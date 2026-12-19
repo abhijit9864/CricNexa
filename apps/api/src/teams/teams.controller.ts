@@ -34,12 +34,15 @@ export class TeamsController {
 
   @Get(':id')
   @ResponseMessage('Team details retrieved.')
-  async getById(@Param('id') id: string) {
+  async getById(@CurrentUser() user: AuthUser, @Param('id') id: string) {
     const team = await this.prisma.team.findFirst({
       where: { id, deletedAt: null },
       include: { roster: { where: { leftAt: null }, include: { player: true } } },
     });
     if (!team) throw new NotFoundException('Team not found.');
+    if (team.ownerId !== user.id && user.role !== RoleName.SUPER_ADMIN) {
+      throw new ForbiddenException('You can only view teams in your own organization.');
+    }
     return team;
   }
 
@@ -110,6 +113,12 @@ export class TeamsController {
       throw new ForbiddenException('You can only manage your own team roster.');
     }
 
+    const player = await this.prisma.player.findFirst({ where: { id: body.playerId, deletedAt: null } });
+    if (!player) throw new NotFoundException('Player not found.');
+    if (player.ownerId !== team.ownerId && user.role !== RoleName.SUPER_ADMIN) {
+      throw new ForbiddenException('You can only add players belonging to your own organization.');
+    }
+
     const exists = await this.prisma.teamPlayer.findUnique({
       where: { teamId_playerId: { teamId, playerId: body.playerId } },
     });
@@ -119,23 +128,151 @@ export class TeamsController {
 
     await this.subscriptions.assertCanAddPlayerToTeam(team.ownerId, teamId);
 
-    if (exists) {
-      return this.prisma.teamPlayer.update({
-        where: { id: exists.id },
-        data: { leftAt: null, jerseyNumber: body.jerseyNumber, isCaptain: Boolean(body.isCaptain), isViceCaptain: Boolean(body.isViceCaptain) },
-        include: { player: true },
+    const makeCaptain = Boolean(body.isCaptain);
+    const makeViceCaptain = !makeCaptain && Boolean(body.isViceCaptain);
+
+    if (makeCaptain) {
+      const existingCap = await this.prisma.teamPlayer.findFirst({
+        where: { teamId, leftAt: null, isCaptain: true, NOT: { playerId: body.playerId } },
+        include: { player: { select: { fullName: true } } },
       });
+      if (existingCap) {
+        throw new ConflictException(
+          `Captain (C) is already assigned to ${existingCap.player.fullName}. Remove them as Captain first.`,
+        );
+      }
+    }
+    if (makeViceCaptain) {
+      const existingVc = await this.prisma.teamPlayer.findFirst({
+        where: { teamId, leftAt: null, isViceCaptain: true, NOT: { playerId: body.playerId } },
+        include: { player: { select: { fullName: true } } },
+      });
+      if (existingVc) {
+        throw new ConflictException(
+          `Vice Captain (VC) is already assigned to ${existingVc.player.fullName}. Remove them as Vice Captain first.`,
+        );
+      }
     }
 
-    return this.prisma.teamPlayer.create({
-      data: {
-        teamId,
-        playerId: body.playerId,
-        jerseyNumber: body.jerseyNumber ?? null,
-        isCaptain: Boolean(body.isCaptain),
-        isViceCaptain: Boolean(body.isViceCaptain),
-      },
+    return this.prisma.$transaction(async (tx) => {
+      if (makeCaptain) {
+        await tx.team.update({ where: { id: teamId }, data: { captainName: player.fullName } });
+      }
+      if (makeViceCaptain) {
+        await tx.team.update({ where: { id: teamId }, data: { viceCaptain: player.fullName } });
+      }
+
+      if (exists) {
+        return tx.teamPlayer.update({
+          where: { id: exists.id },
+          data: {
+            leftAt: null,
+            jerseyNumber: body.jerseyNumber,
+            isCaptain: makeCaptain,
+            isViceCaptain: makeViceCaptain,
+          },
+          include: { player: true },
+        });
+      }
+
+      return tx.teamPlayer.create({
+        data: {
+          teamId,
+          playerId: body.playerId,
+          jerseyNumber: body.jerseyNumber ?? null,
+          isCaptain: makeCaptain,
+          isViceCaptain: makeViceCaptain,
+        },
+        include: { player: true },
+      });
+    });
+  }
+
+  @Roles(RoleName.ORGANIZER, RoleName.SUPER_ADMIN)
+  @Patch(':id/players/:playerId/role')
+  @ResponseMessage('Squad leadership role updated.')
+  async updatePlayerLeadership(
+    @CurrentUser() user: AuthUser,
+    @Param('id') teamId: string,
+    @Param('playerId') playerId: string,
+    @Body() body: { isCaptain?: boolean; isViceCaptain?: boolean },
+  ) {
+    const team = await this.prisma.team.findFirst({ where: { id: teamId, deletedAt: null } });
+    if (!team) throw new NotFoundException('Team not found.');
+    if (team.ownerId !== user.id && user.role !== RoleName.SUPER_ADMIN) {
+      throw new ForbiddenException('Not authorized.');
+    }
+
+    const membership = await this.prisma.teamPlayer.findUnique({
+      where: { teamId_playerId: { teamId, playerId } },
       include: { player: true },
+    });
+    if (!membership || membership.leftAt) {
+      throw new NotFoundException('Player is not on this team roster.');
+    }
+
+    if (body.isCaptain === true) {
+      const existingCap = await this.prisma.teamPlayer.findFirst({
+        where: { teamId, leftAt: null, isCaptain: true, NOT: { playerId } },
+        include: { player: { select: { fullName: true } } },
+      });
+      if (existingCap) {
+        throw new ConflictException(
+          `Captain (C) is already assigned to ${existingCap.player.fullName}. Remove them as Captain first.`,
+        );
+      }
+    }
+    if (body.isViceCaptain === true) {
+      const existingVc = await this.prisma.teamPlayer.findFirst({
+        where: { teamId, leftAt: null, isViceCaptain: true, NOT: { playerId } },
+        include: { player: { select: { fullName: true } } },
+      });
+      if (existingVc) {
+        throw new ConflictException(
+          `Vice Captain (VC) is already assigned to ${existingVc.player.fullName}. Remove them as Vice Captain first.`,
+        );
+      }
+    }
+
+    return this.prisma.$transaction(async (tx) => {
+      if (body.isCaptain === true) {
+        await tx.teamPlayer.update({
+          where: { id: membership.id },
+          data: { isCaptain: true, isViceCaptain: false },
+        });
+        await tx.team.update({
+          where: { id: teamId },
+          data: {
+            captainName: membership.player.fullName,
+            ...(membership.isViceCaptain ? { viceCaptain: null } : {}),
+          },
+        });
+      } else if (body.isCaptain === false && membership.isCaptain) {
+        await tx.teamPlayer.update({ where: { id: membership.id }, data: { isCaptain: false } });
+        await tx.team.update({ where: { id: teamId }, data: { captainName: null } });
+      }
+
+      if (body.isViceCaptain === true) {
+        await tx.teamPlayer.update({
+          where: { id: membership.id },
+          data: { isViceCaptain: true, isCaptain: false },
+        });
+        await tx.team.update({
+          where: { id: teamId },
+          data: {
+            viceCaptain: membership.player.fullName,
+            ...(membership.isCaptain ? { captainName: null } : {}),
+          },
+        });
+      } else if (body.isViceCaptain === false && membership.isViceCaptain) {
+        await tx.teamPlayer.update({ where: { id: membership.id }, data: { isViceCaptain: false } });
+        await tx.team.update({ where: { id: teamId }, data: { viceCaptain: null } });
+      }
+
+      return tx.team.findUnique({
+        where: { id: teamId },
+        include: { roster: { where: { leftAt: null }, include: { player: true } } },
+      });
     });
   }
 

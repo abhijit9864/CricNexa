@@ -193,6 +193,7 @@ model User {
   organizerProfile   OrganizerProfile?
   tournaments        Tournament[]        @relation("OrganizerTournaments")
   teams              Team[]              @relation("TeamOwner")
+  players            Player[]            @relation("PlayerOwner")
   refreshTokens      RefreshToken[]
   verificationTokens VerificationToken[]
   subscriptions      Subscription[]
@@ -344,6 +345,8 @@ model TournamentRegistration {
 
 model Player {
   id           String       @id @default(cuid())
+  ownerId      String?
+  owner        User?        @relation("PlayerOwner", fields: [ownerId], references: [id])
   fullName     String
   phone        String?
   email        String?
@@ -368,6 +371,7 @@ model Player {
   dismissals      Delivery[]     @relation("DismissedDeliveries")
   fieldingEvents  Delivery[]     @relation("FielderDeliveries")
 
+  @@index([ownerId])
   @@index([fullName])
   @@index([phone])
   @@index([deletedAt])

@@ -31,7 +31,7 @@ export class UsersController {
       this.prisma.tournament.count({ where: tournamentWhere }),
       this.prisma.tournament.count({ where: { ...tournamentWhere, status: 'ACTIVE' } }),
       this.prisma.team.count({ where: teamWhere }),
-      this.prisma.player.count({ where: { deletedAt: null } }),
+      this.prisma.player.count({ where: isAdmin ? { deletedAt: null } : { ownerId: user.id, deletedAt: null } }),
       this.prisma.match.findMany({
         where: {
           deletedAt: null,

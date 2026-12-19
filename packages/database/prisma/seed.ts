@@ -299,6 +299,7 @@ async function main() {
     if (!player) {
       player = await prisma.player.create({
         data: {
+          ownerId: organizer.id,
           fullName: p.fullName,
           playingRole: p.playingRole,
           battingStyle: p.battingStyle,
@@ -307,6 +308,11 @@ async function main() {
           city: 'Pune',
           isDemo: true,
         },
+      });
+    } else if (!player.ownerId) {
+      player = await prisma.player.update({
+        where: { id: player.id },
+        data: { ownerId: organizer.id },
       });
     }
     playersA.push(player);
@@ -323,6 +329,7 @@ async function main() {
     if (!player) {
       player = await prisma.player.create({
         data: {
+          ownerId: organizer.id,
           fullName: p.fullName,
           playingRole: p.playingRole,
           battingStyle: p.battingStyle,
@@ -331,6 +338,11 @@ async function main() {
           city: 'Pune',
           isDemo: true,
         },
+      });
+    } else if (!player.ownerId) {
+      player = await prisma.player.update({
+        where: { id: player.id },
+        data: { ownerId: organizer.id },
       });
     }
     playersB.push(player);

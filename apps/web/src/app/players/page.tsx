@@ -1,10 +1,18 @@
 'use client';
 
 import React, { useCallback, useEffect, useState } from 'react';
-import { Plus, Search, UserCheck } from 'lucide-react';
+import { Pencil, Plus, Search, Trash2, UserCheck } from 'lucide-react';
 import { DashboardShell } from '@/components/layout/DashboardShell';
 import { AlertBanner, Badge, Button, Card, EmptyState, Modal } from '@/components/ui/primitives';
 import { apiFetch } from '@/lib/api';
+
+interface PlayerTeamInfo {
+  id: string;
+  name: string;
+  shortName: string;
+  isCaptain?: boolean;
+  isViceCaptain?: boolean;
+}
 
 interface PlayerItem {
   id: string;
@@ -15,17 +23,27 @@ interface PlayerItem {
   battingStyle: string;
   bowlingStyle: string;
   jerseyNumber?: number | null;
-  teams: Array<{ id: string; name: string; shortName: string }>;
+  teams: PlayerTeamInfo[];
   stats: { matches: number; runs: number; strikeRate: number; wickets: number; economy: number };
+}
+
+type SquadRoleChoice = 'MEMBER' | 'CAPTAIN' | 'VICE_CAPTAIN' | 'WK';
+
+interface TeamWithRoster {
+  id: string;
+  name: string;
+  roster?: Array<{ playerId: string; isCaptain: boolean; isViceCaptain: boolean; player: { fullName: string } }>;
 }
 
 export default function PlayersPage() {
   const [players, setPlayers] = useState<PlayerItem[]>([]);
-  const [teams, setTeams] = useState<Array<{ id: string; name: string }>>([]);
+  const [teams, setTeams] = useState<TeamWithRoster[]>([]);
   const [search, setSearch] = useState('');
   const [open, setOpen] = useState(false);
+  const [editingPlayerId, setEditingPlayerId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [form, setForm] = useState({
+
+  const emptyForm = {
     fullName: '',
     phone: '',
     city: '',
@@ -34,13 +52,15 @@ export default function PlayersPage() {
     bowlingStyle: 'RIGHT_ARM_MEDIUM',
     jerseyNumber: '',
     teamId: '',
-  });
+    squadRole: 'MEMBER' as SquadRoleChoice,
+  };
+  const [form, setForm] = useState(emptyForm);
 
   const load = useCallback(async () => {
     try {
       const [pRes, tRes] = await Promise.all([
         apiFetch<PlayerItem[]>(`/players?search=${encodeURIComponent(search)}`),
-        apiFetch<Array<{ id: string; name: string }>>('/teams'),
+        apiFetch<TeamWithRoster[]>('/teams'),
       ]);
       setPlayers(pRes.data ?? []);
       setTeams(tRes.data ?? []);
@@ -53,32 +73,104 @@ export default function PlayersPage() {
     load();
   }, [load]);
 
-  const handleCreate = async (e: React.FormEvent) => {
+  const openNewPlayer = () => {
+    setEditingPlayerId(null);
+    setForm(emptyForm);
+    setOpen(true);
+  };
+
+  const openEditPlayer = (p: PlayerItem) => {
+    const activeTeam = p.teams[0];
+    const currentSquadRole: SquadRoleChoice = activeTeam?.isCaptain
+      ? 'CAPTAIN'
+      : activeTeam?.isViceCaptain
+        ? 'VICE_CAPTAIN'
+        : p.playingRole === 'WICKET_KEEPER'
+          ? 'WK'
+          : 'MEMBER';
+
+    setEditingPlayerId(p.id);
+    setForm({
+      fullName: p.fullName,
+      phone: p.phone || '',
+      city: p.city || '',
+      playingRole: p.playingRole,
+      battingStyle: p.battingStyle,
+      bowlingStyle: p.bowlingStyle,
+      jerseyNumber: p.jerseyNumber ? String(p.jerseyNumber) : '',
+      teamId: activeTeam?.id || '',
+      squadRole: currentSquadRole,
+    });
+    setOpen(true);
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
     try {
-      await apiFetch('/players', {
-        method: 'POST',
-        body: JSON.stringify({
-          ...form,
-          jerseyNumber: form.jerseyNumber ? Number(form.jerseyNumber) : undefined,
-          teamId: form.teamId || undefined,
-        }),
-      });
+      const resolvedPlayingRole = form.squadRole === 'WK' ? 'WICKET_KEEPER' : form.playingRole;
+      const isCaptain = Boolean(form.teamId) && form.squadRole === 'CAPTAIN';
+      const isViceCaptain = Boolean(form.teamId) && form.squadRole === 'VICE_CAPTAIN';
+
+      if (editingPlayerId) {
+        await apiFetch(`/players/${editingPlayerId}`, {
+          method: 'PATCH',
+          body: JSON.stringify({
+            fullName: form.fullName,
+            phone: form.phone,
+            city: form.city,
+            playingRole: resolvedPlayingRole,
+            battingStyle: form.battingStyle,
+            bowlingStyle: form.bowlingStyle,
+            jerseyNumber: form.jerseyNumber ? Number(form.jerseyNumber) : null,
+            teamId: form.teamId || null,
+            isCaptain,
+            isViceCaptain,
+          }),
+        });
+      } else {
+        await apiFetch('/players', {
+          method: 'POST',
+          body: JSON.stringify({
+            fullName: form.fullName,
+            phone: form.phone,
+            city: form.city,
+            playingRole: resolvedPlayingRole,
+            battingStyle: form.battingStyle,
+            bowlingStyle: form.bowlingStyle,
+            jerseyNumber: form.jerseyNumber ? Number(form.jerseyNumber) : undefined,
+            teamId: form.teamId || undefined,
+            isCaptain,
+            isViceCaptain,
+          }),
+        });
+      }
       setOpen(false);
-      setForm({ ...form, fullName: '', phone: '', jerseyNumber: '', teamId: '' });
+      setEditingPlayerId(null);
+      setForm(emptyForm);
       await load();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not create player.');
+      setError(err instanceof Error ? err.message : editingPlayerId ? 'Could not update player.' : 'Could not create player.');
+    }
+  };
+
+  const handleDeletePlayer = async (p: PlayerItem) => {
+    if (!confirm(`Delete player "${p.fullName}"?`)) return;
+    setError(null);
+    try {
+      await apiFetch(`/players/${p.id}`, { method: 'DELETE' });
+      await load();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not delete player.');
     }
   };
 
   return (
     <DashboardShell
       title="Players"
-      subtitle="Directory of players with duplicate detection, batting/bowling styles, and career stats."
+      subtitle="Directory of players with duplicate detection, team assignment, C/VC/WK tags, and career stats."
       actions={
-        <Button size="sm" onClick={() => setOpen(true)}>
+        <Button size="sm" onClick={openNewPlayer}>
           <Plus className="h-4 w-4" /> Add Player
         </Button>
       }
@@ -94,8 +186,8 @@ export default function PlayersPage() {
         <EmptyState
           icon={<UserCheck className="h-6 w-6" />}
           title="No players registered"
-          description="Add players with their playing role, jersey number, and batting/bowling profile."
-          action={<Button onClick={() => setOpen(true)}>Add Player</Button>}
+          description="Add players with their playing role, team, jersey number, and batting/bowling profile."
+          action={<Button onClick={openNewPlayer}>Add Player</Button>}
         />
       ) : (
         <Card className="overflow-x-auto">
@@ -109,38 +201,75 @@ export default function PlayersPage() {
                 <th className="py-3 px-4 text-right">Runs</th>
                 <th className="py-3 px-4 text-right">Wkts</th>
                 <th className="py-3 px-4 text-right">SR / Eco</th>
+                <th className="py-3 px-4 text-right">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-cream-border/60">
-              {players.map((p) => (
-                <tr key={p.id} className="hover:bg-cream-card/60">
-                  <td className="py-3 px-4">
-                    <p className="font-bold text-burgundy">
-                      {p.jerseyNumber ? `#${p.jerseyNumber} ` : ''}{p.fullName}
-                    </p>
-                    <p className="text-xs text-charcoal-light">{p.city || p.phone || '—'}</p>
-                  </td>
-                  <td className="py-3 px-4"><Badge>{p.playingRole.replace('_', ' ')}</Badge></td>
-                  <td className="py-3 px-4 text-xs text-charcoal-muted">
-                    {p.battingStyle.replace('_', ' ')} · {p.bowlingStyle.replaceAll('_', ' ')}
-                  </td>
-                  <td className="py-3 px-4 text-xs text-charcoal-muted">
-                    {p.teams.map((t) => t.shortName).join(', ') || 'Free agent'}
-                  </td>
-                  <td className="py-3 px-4 text-right font-semibold text-burgundy">{p.stats.runs}</td>
-                  <td className="py-3 px-4 text-right font-semibold text-crimson">{p.stats.wickets}</td>
-                  <td className="py-3 px-4 text-right text-xs text-charcoal-muted">
-                    {p.stats.strikeRate} / {p.stats.economy}
-                  </td>
-                </tr>
-              ))}
+              {players.map((p) => {
+                const isCap = p.teams.some((t) => t.isCaptain);
+                const isVc = p.teams.some((t) => t.isViceCaptain);
+                const isWk = p.playingRole === 'WICKET_KEEPER';
+                return (
+                  <tr key={p.id} className="hover:bg-cream-card/60">
+                    <td className="py-3 px-4">
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <p className="font-bold text-burgundy">
+                          {p.jerseyNumber ? `#${p.jerseyNumber} ` : ''}{p.fullName}
+                        </p>
+                        {isCap && <Badge variant="burgundy">C</Badge>}
+                        {isVc && <Badge variant="rose">VC</Badge>}
+                        {isWk && <Badge variant="outline">WK</Badge>}
+                      </div>
+                      <p className="text-xs text-charcoal-light">{p.city || p.phone || '—'}</p>
+                    </td>
+                    <td className="py-3 px-4"><Badge>{p.playingRole.replace('_', ' ')}</Badge></td>
+                    <td className="py-3 px-4 text-xs text-charcoal-muted">
+                      {p.battingStyle.replace('_', ' ')} · {p.bowlingStyle.replaceAll('_', ' ')}
+                    </td>
+                    <td className="py-3 px-4 text-xs text-charcoal-muted">
+                      {p.teams.map((t) => t.shortName).join(', ') || 'Unassigned'}
+                    </td>
+                    <td className="py-3 px-4 text-right font-semibold text-burgundy">{p.stats.runs}</td>
+                    <td className="py-3 px-4 text-right font-semibold text-crimson">{p.stats.wickets}</td>
+                    <td className="py-3 px-4 text-right text-xs text-charcoal-muted">
+                      {p.stats.strikeRate} / {p.stats.economy}
+                    </td>
+                    <td className="py-3 px-4 text-right">
+                      <div className="inline-flex items-center gap-1">
+                        <button
+                          type="button"
+                          onClick={() => openEditPlayer(p)}
+                          className="text-charcoal-light hover:text-burgundy p-1.5 rounded-lg hover:bg-cream-sand/60"
+                          title="Edit player"
+                        >
+                          <Pencil className="h-4 w-4" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleDeletePlayer(p)}
+                          className="text-charcoal-light hover:text-crimson p-1.5 rounded-lg hover:bg-crimson/10"
+                          title="Delete player"
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </Card>
       )}
 
-      <Modal open={open} onClose={() => setOpen(false)} title="Register New Player" size="lg">
-        <form onSubmit={handleCreate} className="space-y-4">
+      <Modal
+        open={open}
+        onClose={() => { setOpen(false); setEditingPlayerId(null); }}
+        title={editingPlayerId ? 'Edit Player' : 'Register New Player'}
+        description="Assign team and Captain (C), Vice Captain (VC), or Wicket-Keeper (WK) role."
+        size="lg"
+      >
+        <form onSubmit={handleSubmit} className="space-y-4">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label className="cn-label">Full Name</label>
@@ -151,14 +280,26 @@ export default function PlayersPage() {
               <input className="cn-input" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} placeholder="+91..." />
             </div>
           </div>
+
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div>
               <label className="cn-label">Playing Role</label>
-              <select className="cn-input" value={form.playingRole} onChange={(e) => setForm({ ...form, playingRole: e.target.value })}>
+              <select
+                className="cn-input"
+                value={form.playingRole}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  setForm({
+                    ...form,
+                    playingRole: val,
+                    ...(val === 'WICKET_KEEPER' && form.squadRole === 'MEMBER' ? { squadRole: 'WK' } : {}),
+                  });
+                }}
+              >
                 <option value="BATTER">Batter</option>
                 <option value="BOWLER">Bowler</option>
                 <option value="ALL_ROUNDER">All-Rounder</option>
-                <option value="WICKET_KEEPER">Wicket-Keeper</option>
+                <option value="WICKET_KEEPER">Wicket-Keeper (WK)</option>
               </select>
             </div>
             <div>
@@ -182,7 +323,8 @@ export default function PlayersPage() {
               </select>
             </div>
           </div>
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label className="cn-label">Jersey #</label>
               <input type="number" className="cn-input" value={form.jerseyNumber} onChange={(e) => setForm({ ...form, jerseyNumber: e.target.value })} />
@@ -191,17 +333,79 @@ export default function PlayersPage() {
               <label className="cn-label">City</label>
               <input className="cn-input" value={form.city} onChange={(e) => setForm({ ...form, city: e.target.value })} />
             </div>
+          </div>
+
+          {/* Assign Team + C / VC / WK Role Dropdown (Available in BOTH Add & Edit!) */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1 border-t border-cream-border/70">
             <div>
-              <label className="cn-label">Assign Team (optional)</label>
-              <select className="cn-input" value={form.teamId} onChange={(e) => setForm({ ...form, teamId: e.target.value })}>
-                <option value="">None</option>
+              <label className="cn-label">Assign Team</label>
+              <select
+                className="cn-input"
+                value={form.teamId}
+                onChange={(e) => {
+                  const nextTeamId = e.target.value;
+                  const target = teams.find((t) => t.id === nextTeamId);
+                  const capTaken = Boolean(target?.roster?.some((r) => r.isCaptain && r.playerId !== editingPlayerId));
+                  const vcTaken = Boolean(target?.roster?.some((r) => r.isViceCaptain && r.playerId !== editingPlayerId));
+                  const resetRole =
+                    !nextTeamId && (form.squadRole === 'CAPTAIN' || form.squadRole === 'VICE_CAPTAIN')
+                      ? true
+                      : (form.squadRole === 'CAPTAIN' && capTaken) || (form.squadRole === 'VICE_CAPTAIN' && vcTaken);
+                  setForm({
+                    ...form,
+                    teamId: nextTeamId,
+                    squadRole: resetRole ? 'MEMBER' : form.squadRole,
+                  });
+                }}
+              >
+                <option value="">No team (Unassigned)</option>
                 {teams.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
               </select>
             </div>
+            <div>
+              <label className="cn-label">Squad Role (C / VC / WK)</label>
+              {(() => {
+                const selectedTeam = teams.find((t) => t.id === form.teamId);
+                const capHolder = selectedTeam?.roster?.find((r) => r.isCaptain && r.playerId !== editingPlayerId);
+                const vcHolder = selectedTeam?.roster?.find((r) => r.isViceCaptain && r.playerId !== editingPlayerId);
+                return (
+                  <>
+                    <select
+                      className="cn-input"
+                      value={form.squadRole}
+                      onChange={(e) => {
+                        const nextRole = e.target.value as SquadRoleChoice;
+                        setForm({
+                          ...form,
+                          squadRole: nextRole,
+                          ...(nextRole === 'WK' ? { playingRole: 'WICKET_KEEPER' } : {}),
+                        });
+                      }}
+                    >
+                      <option value="MEMBER">Squad Member</option>
+                      <option value="CAPTAIN" disabled={!form.teamId || Boolean(capHolder)}>
+                        {capHolder ? `Captain (C) — Taken by ${capHolder.player.fullName}` : 'Captain (C)'}
+                      </option>
+                      <option value="VICE_CAPTAIN" disabled={!form.teamId || Boolean(vcHolder)}>
+                        {vcHolder ? `Vice Captain (VC) — Taken by ${vcHolder.player.fullName}` : 'Vice Captain (VC)'}
+                      </option>
+                      <option value="WK">Wicket-Keeper (WK)</option>
+                    </select>
+                    {(capHolder || vcHolder) && (
+                      <p className="text-[11px] text-charcoal-light mt-1">
+                        {capHolder && `Captain: ${capHolder.player.fullName}. `}
+                        {vcHolder && `Vice Captain: ${vcHolder.player.fullName}.`}
+                      </p>
+                    )}
+                  </>
+                );
+              })()}
+            </div>
           </div>
-          <div className="flex justify-end gap-2 pt-2">
-            <Button type="button" variant="outline" onClick={() => setOpen(false)}>Cancel</Button>
-            <Button type="submit">Save Player</Button>
+
+          <div className="flex justify-end gap-2.5 pt-3">
+            <Button type="button" variant="outline" onClick={() => { setOpen(false); setEditingPlayerId(null); }}>Cancel</Button>
+            <Button type="submit">{editingPlayerId ? 'Save Changes' : 'Save Player'}</Button>
           </div>
         </form>
       </Modal>

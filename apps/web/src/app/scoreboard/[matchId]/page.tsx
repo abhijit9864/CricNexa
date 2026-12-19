@@ -112,63 +112,167 @@ export default function TvScoreboardPage() {
             <p className="font-display text-4xl font-bold opacity-80">Waiting for Live Match Feed</p>
             <p className="text-sm opacity-60 mt-2">Scores update automatically the moment the scorer records a ball.</p>
           </div>
-        ) : (
-          <div className="max-w-6xl mx-auto">
-            <p className="text-lg sm:text-2xl font-bold uppercase tracking-[0.18em] text-rose mb-2">
-              {active.battingTeam.name} · Innings {active.inningsNumber}
-            </p>
-            <div className="flex items-baseline flex-wrap gap-6">
-              <span className="font-display font-bold leading-none text-[5.5rem] sm:text-[9rem] lg:text-[11rem] tracking-tighter">
-                {active.totalRuns}/{active.totalWickets}
-              </span>
-              <div className="space-y-2">
-                <p className={`text-3xl sm:text-5xl font-display font-bold ${isLight ? 'text-crimson' : 'text-rose'}`}>
-                  {active.overs} <span className="text-xl sm:text-2xl font-normal opacity-80">/ {active.oversLimit} ov</span>
-                </p>
-                <p className="text-lg sm:text-2xl font-semibold opacity-85">
-                  CRR {active.runRate.toFixed(2)}
-                  {active.requiredRunRate !== null && ` · RRR ${active.requiredRunRate.toFixed(2)}`}
-                </p>
+        ) : (() => {
+          const strikerRow = active.batting.find((b) => b.playerId === active.currentStrikerId);
+          const nonStrikerRow = active.batting.find((b) => b.playerId === active.currentNonStrikerId);
+          const currentBatters = [
+            ...(strikerRow ? [{ ...strikerRow, onStrike: true }] : []),
+            ...(nonStrikerRow && nonStrikerRow.playerId !== strikerRow?.playerId
+              ? [{ ...nonStrikerRow, onStrike: false }]
+              : []),
+          ];
+          const bowlerRow = active.bowling.find((bw) => bw.playerId === active.currentBowlerId);
+
+          return (
+          <div className="max-w-7xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-center">
+            {/* Left: Giant Team Score */}
+            <div className="lg:col-span-6">
+              <p className={`text-lg sm:text-2xl font-bold uppercase tracking-[0.18em] mb-2 ${isLight ? 'text-crimson' : 'text-rose'}`}>
+                {active.battingTeam.name} · Innings {active.inningsNumber}
+              </p>
+              <div className="flex items-baseline flex-wrap gap-6">
+                <span className="font-display font-extrabold leading-none text-[5.5rem] sm:text-[8.5rem] xl:text-[10.5rem] tracking-tighter">
+                  {active.totalRuns}/{active.totalWickets}
+                </span>
+                <div className="space-y-1.5">
+                  <p className={`text-3xl sm:text-4xl xl:text-5xl font-display font-bold ${isLight ? 'text-crimson' : 'text-rose'}`}>
+                    {active.overs}{' '}
+                    <span className="text-xl sm:text-2xl font-normal opacity-80">/ {active.oversLimit} ov</span>
+                  </p>
+                  <p className="text-lg sm:text-2xl font-bold opacity-85">
+                    CRR {active.runRate.toFixed(2)}
+                    {active.requiredRunRate !== null && ` · RRR ${active.requiredRunRate.toFixed(2)}`}
+                  </p>
+                </div>
               </div>
+
+              {active.targetRuns && !snapshot.match.resultText && (
+                <p className={`mt-4 text-xl sm:text-2xl font-display font-bold ${isLight ? 'text-crimson' : 'text-rose'}`}>
+                  Target {active.targetRuns} — Need {active.runsRemaining} runs from {active.ballsRemaining} balls
+                </p>
+              )}
+              {snapshot.match.resultText && (
+                <p className={`mt-4 text-2xl sm:text-3xl font-display font-bold ${isLight ? 'text-crimson' : 'text-rose'}`}>
+                  {snapshot.match.resultText}
+                </p>
+              )}
             </div>
 
-            {active.targetRuns && !snapshot.match.resultText && (
-              <p className={`mt-4 text-2xl sm:text-3xl font-display font-bold ${isLight ? 'text-crimson' : 'text-rose'}`}>
-                Target {active.targetRuns} — Need {active.runsRemaining} runs from {active.ballsRemaining} balls
-              </p>
-            )}
-            {snapshot.match.resultText && (
-              <p className="mt-4 text-2xl sm:text-4xl font-display font-bold text-rose">{snapshot.match.resultText}</p>
-            )}
+            {/* Right: Live Batsmen Stats Table (Runs, Balls, 4s, 6s, SR) */}
+            <div className="lg:col-span-6">
+              <div
+                className={`rounded-3xl border p-5 sm:p-7 backdrop-blur-sm ${
+                  isLight
+                    ? 'bg-white border-cream-border shadow-elevated'
+                    : 'bg-white/5 border-white/15 shadow-elevated'
+                }`}
+              >
+                <div className="flex items-center justify-between mb-4">
+                  <p className={`text-xs font-bold uppercase tracking-[0.2em] ${isLight ? 'text-crimson' : 'text-rose'}`}>
+                    At The Crease
+                  </p>
+                  {active.currentPartnership && (
+                    <span className={`text-xs font-bold px-3 py-1 rounded-full ${isLight ? 'bg-cream-sand text-burgundy' : 'bg-white/10 text-cream'}`}>
+                      P&apos;ship: {active.currentPartnership.runs} ({active.currentPartnership.balls})
+                    </span>
+                  )}
+                </div>
+
+                {currentBatters.length === 0 ? (
+                  <p className="text-sm opacity-70 py-4">Waiting for opening batters...</p>
+                ) : (
+                  <table className="w-full text-left">
+                    <thead>
+                      <tr
+                        className={`text-[11px] sm:text-xs font-bold uppercase tracking-widest border-b ${
+                          isLight ? 'border-cream-border text-charcoal-light' : 'border-white/15 text-rose/80'
+                        }`}
+                      >
+                        <th className="pb-3 pr-3">Batsman</th>
+                        <th className="pb-3 px-2 text-right">R</th>
+                        <th className="pb-3 px-2 text-right">B</th>
+                        <th className="pb-3 px-2 text-right">4s</th>
+                        <th className="pb-3 px-2 text-right">6s</th>
+                        <th className="pb-3 pl-2 text-right">SR</th>
+                      </tr>
+                    </thead>
+                    <tbody className={`divide-y ${isLight ? 'divide-cream-border/70' : 'divide-white/10'}`}>
+                      {currentBatters.map((b) => (
+                        <tr key={b.playerId}>
+                          <td className="py-4 pr-3">
+                            <div className="flex items-center gap-2">
+                              {b.onStrike && (
+                                <span className={`h-2.5 w-2.5 rounded-full shrink-0 animate-pulse-dot ${isLight ? 'bg-crimson' : 'bg-rose'}`} />
+                              )}
+                              <span className="font-display text-lg sm:text-2xl font-extrabold truncate">
+                                {b.playerName}{b.onStrike ? ' *' : ''}
+                              </span>
+                            </div>
+                          </td>
+                          <td className={`py-4 px-2 text-right font-display text-2xl sm:text-3xl font-extrabold ${isLight ? 'text-crimson' : 'text-cream'}`}>
+                            {b.runs}
+                          </td>
+                          <td className="py-4 px-2 text-right font-display text-lg sm:text-xl font-bold opacity-80">
+                            {b.balls}
+                          </td>
+                          <td className="py-4 px-2 text-right font-display text-lg sm:text-xl font-bold opacity-85">
+                            {b.fours}
+                          </td>
+                          <td className="py-4 px-2 text-right font-display text-lg sm:text-xl font-bold opacity-85">
+                            {b.sixes}
+                          </td>
+                          <td className={`py-4 pl-2 text-right font-display text-lg sm:text-xl font-bold ${isLight ? 'text-burgundy' : 'text-rose'}`}>
+                            {b.strikeRate.toFixed(1)}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                )}
+
+                {bowlerRow && (
+                  <div
+                    className={`mt-4 pt-4 border-t flex items-center justify-between gap-4 text-sm sm:text-base ${
+                      isLight ? 'border-cream-border' : 'border-white/15'
+                    }`}
+                  >
+                    <div>
+                      <span className={`text-[11px] font-bold uppercase tracking-widest block ${isLight ? 'text-charcoal-light' : 'text-rose/80'}`}>
+                        Current Bowler
+                      </span>
+                      <span className="font-display font-bold text-base sm:text-lg">{bowlerRow.playerName}</span>
+                    </div>
+                    <div className="text-right font-display font-bold text-base sm:text-lg">
+                      <span>{bowlerRow.wickets}-{bowlerRow.runsConceded}</span>
+                      <span className="opacity-70 text-sm ml-2">({bowlerRow.overs} ov · Econ {bowlerRow.economy.toFixed(1)})</span>
+                    </div>
+                  </div>
+                )}
+              </div>
+            </div>
           </div>
-        )}
+          );
+        })()}
       </div>
 
-      {/* Bottom Broadcast Ticker Bar */}
+      {/* Bottom Broadcast Bar — Dedicated to This Over Ball Chips */}
       {active && (
         <div
-          className={`rounded-3xl border px-6 py-5 flex flex-col lg:flex-row lg:items-center justify-between gap-5 ${
+          className={`rounded-3xl border px-6 py-4 flex items-center justify-center sm:justify-between gap-4 flex-wrap ${
             isLight ? 'bg-white border-cream-border' : 'bg-cream/10 border-cream/15'
           }`}
         >
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 sm:gap-10">
-            <div>
-              <p className="text-[11px] uppercase tracking-widest opacity-65">Batters</p>
-              <p className="text-base sm:text-lg font-bold mt-0.5">
-                {active.currentStrikerName || '—'} * · {active.currentNonStrikerName || '—'}
-              </p>
-            </div>
-            <div>
-              <p className="text-[11px] uppercase tracking-widest opacity-65">Bowling</p>
-              <p className="text-base sm:text-lg font-bold mt-0.5">{active.currentBowlerName || '—'}</p>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-2.5 overflow-x-auto">
-            <span className="text-xs uppercase tracking-widest opacity-65 mr-2 shrink-0">This Over</span>
-            {active.lastSixBalls.map((b) => (
-              <BallChip key={b.deliveryId} ball={b} size="lg" />
-            ))}
+          <span className={`text-xs sm:text-sm font-bold uppercase tracking-[0.22em] shrink-0 ${isLight ? 'text-crimson' : 'text-rose'}`}>
+            This Over
+          </span>
+          <div className="flex items-center gap-3 overflow-x-auto py-0.5">
+            {active.lastSixBalls.length === 0 ? (
+              <span className="text-sm opacity-65">No deliveries bowled yet</span>
+            ) : (
+              active.lastSixBalls.map((b) => (
+                <BallChip key={b.deliveryId} ball={b} size="lg" />
+              ))
+            )}
           </div>
         </div>
       )}

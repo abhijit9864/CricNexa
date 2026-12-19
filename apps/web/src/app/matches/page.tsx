@@ -2,7 +2,7 @@
 
 import React, { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
-import { CalendarDays, Plus, Radio, Tv, Video } from 'lucide-react';
+import { CalendarDays, Pencil, Plus, Radio, Trash2, Tv, Video } from 'lucide-react';
 import { DashboardShell } from '@/components/layout/DashboardShell';
 import { AlertBanner, Badge, Button, Card, EmptyState, Modal } from '@/components/ui/primitives';
 import { apiFetch } from '@/lib/api';
@@ -29,6 +29,7 @@ export default function MatchesPage() {
   const [tournaments, setTournaments] = useState<Array<{ id: string; name: string }>>([]);
   const [teams, setTeams] = useState<Array<{ id: string; name: string }>>([]);
   const [open, setOpen] = useState(false);
+  const [editingMatchId, setEditingMatchId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [form, setForm] = useState({
     tournamentId: '',
@@ -60,18 +61,72 @@ export default function MatchesPage() {
     load();
   }, [load]);
 
+  const openNewMatch = () => {
+    setEditingMatchId(null);
+    setForm({
+      tournamentId: '',
+      teamAId: '',
+      teamBId: '',
+      venue: '',
+      scheduledAt: new Date().toISOString().slice(0, 16),
+      format: 'T20',
+      oversPerInnings: 20,
+      roundName: 'League Stage',
+    });
+    setOpen(true);
+  };
+
+  const openEditMatch = (m: MatchItem) => {
+    setEditingMatchId(m.id);
+    setForm({
+      tournamentId: m.tournament.id,
+      teamAId: m.teamA.id,
+      teamBId: m.teamB.id,
+      venue: m.venue,
+      scheduledAt: new Date(m.scheduledAt).toISOString().slice(0, 16),
+      format: m.format,
+      oversPerInnings: m.oversPerInnings,
+      roundName: m.roundName || 'League Stage',
+    });
+    setOpen(true);
+  };
+
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
     try {
-      await apiFetch('/matches', {
-        method: 'POST',
-        body: JSON.stringify({ ...form, oversPerInnings: Number(form.oversPerInnings) }),
-      });
+      if (editingMatchId) {
+        await apiFetch(`/matches/${editingMatchId}`, {
+          method: 'PATCH',
+          body: JSON.stringify({
+            venue: form.venue,
+            scheduledAt: form.scheduledAt,
+            oversPerInnings: Number(form.oversPerInnings),
+            roundName: form.roundName,
+          }),
+        });
+      } else {
+        await apiFetch('/matches', {
+          method: 'POST',
+          body: JSON.stringify({ ...form, oversPerInnings: Number(form.oversPerInnings) }),
+        });
+      }
       setOpen(false);
+      setEditingMatchId(null);
       await load();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not schedule match.');
+      setError(err instanceof Error ? err.message : editingMatchId ? 'Could not update match.' : 'Could not schedule match.');
+    }
+  };
+
+  const handleDeleteMatch = async (m: MatchItem) => {
+    if (!confirm(`Delete match "${m.teamA.name} vs ${m.teamB.name}"?`)) return;
+    setError(null);
+    try {
+      await apiFetch(`/matches/${m.id}`, { method: 'DELETE' });
+      await load();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not delete match.');
     }
   };
 
@@ -80,7 +135,7 @@ export default function MatchesPage() {
       title="Matches & Matchday Control"
       subtitle="Launch ball-by-ball scoring, public live scorecards, TV displays, and camera studios."
       actions={
-        <Button size="sm" onClick={() => setOpen(true)}>
+        <Button size="sm" onClick={openNewMatch}>
           <Plus className="h-4 w-4" /> Schedule Match
         </Button>
       }
@@ -135,6 +190,22 @@ export default function MatchesPage() {
                   <Link href={`/camera/${m.id}`}>
                     <Button size="sm" variant="secondary"><Video className="h-3.5 w-3.5" /> Camera Studio</Button>
                   </Link>
+                  <button
+                    type="button"
+                    onClick={() => openEditMatch(m)}
+                    className="text-charcoal-light hover:text-burgundy p-2 rounded-xl border border-cream-border hover:bg-cream-sand/50"
+                    title="Edit match"
+                  >
+                    <Pencil className="h-3.5 w-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleDeleteMatch(m)}
+                    className="text-charcoal-light hover:text-crimson p-2 rounded-xl border border-cream-border hover:bg-crimson/10"
+                    title="Delete match"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </button>
                 </div>
               </Card>
             );
@@ -142,31 +213,35 @@ export default function MatchesPage() {
         </div>
       )}
 
-      <Modal open={open} onClose={() => setOpen(false)} title="Schedule Match">
+      <Modal open={open} onClose={() => { setOpen(false); setEditingMatchId(null); }} title={editingMatchId ? 'Edit Match' : 'Schedule Match'}>
         <form onSubmit={handleCreate} className="space-y-4">
-          <div>
-            <label className="cn-label">Tournament</label>
-            <select required className="cn-input" value={form.tournamentId} onChange={(e) => setForm({ ...form, tournamentId: e.target.value })}>
-              <option value="">Select tournament...</option>
-              {tournaments.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
-            </select>
-          </div>
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="cn-label">Team A</label>
-              <select required className="cn-input" value={form.teamAId} onChange={(e) => setForm({ ...form, teamAId: e.target.value })}>
-                <option value="">Select team...</option>
-                {teams.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
-              </select>
-            </div>
-            <div>
-              <label className="cn-label">Team B</label>
-              <select required className="cn-input" value={form.teamBId} onChange={(e) => setForm({ ...form, teamBId: e.target.value })}>
-                <option value="">Select team...</option>
-                {teams.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
-              </select>
-            </div>
-          </div>
+          {!editingMatchId && (
+            <>
+              <div>
+                <label className="cn-label">Tournament</label>
+                <select required className="cn-input" value={form.tournamentId} onChange={(e) => setForm({ ...form, tournamentId: e.target.value })}>
+                  <option value="">Select tournament...</option>
+                  {tournaments.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+                </select>
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="cn-label">Team A</label>
+                  <select required className="cn-input" value={form.teamAId} onChange={(e) => setForm({ ...form, teamAId: e.target.value })}>
+                    <option value="">Select team...</option>
+                    {teams.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+                  </select>
+                </div>
+                <div>
+                  <label className="cn-label">Team B</label>
+                  <select required className="cn-input" value={form.teamBId} onChange={(e) => setForm({ ...form, teamBId: e.target.value })}>
+                    <option value="">Select team...</option>
+                    {teams.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+                  </select>
+                </div>
+              </div>
+            </>
+          )}
           <div className="grid grid-cols-2 gap-3">
             <div>
               <label className="cn-label">Venue</label>
@@ -189,7 +264,7 @@ export default function MatchesPage() {
           </div>
           <div className="flex justify-end gap-2 pt-2">
             <Button type="button" variant="outline" onClick={() => setOpen(false)}>Cancel</Button>
-            <Button type="submit">Schedule Match</Button>
+            <Button type="submit">{editingMatchId ? 'Save Changes' : 'Schedule Match'}</Button>
           </div>
         </form>
       </Modal>

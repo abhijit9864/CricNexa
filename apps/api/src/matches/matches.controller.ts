@@ -1,4 +1,4 @@
-import { BadRequestException, Body, Controller, Delete, Get, NotFoundException, Param, Patch, Post, Query } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Delete, ForbiddenException, Get, NotFoundException, Param, Patch, Post, Query } from '@nestjs/common';
 import { MatchStatus, RoleName, TournamentFormat } from '@cricnexa/database';
 import { FORMAT_OVERS_MAP } from '@cricnexa/shared';
 import { PrismaService } from '../common/prisma.service';
@@ -84,6 +84,7 @@ export class MatchesController {
   @Post()
   @ResponseMessage('Match created successfully.')
   async create(
+    @CurrentUser() user: AuthUser,
     @Body() body: {
       tournamentId: string;
       teamAId: string;
@@ -98,6 +99,11 @@ export class MatchesController {
   ) {
     if (body.teamAId === body.teamBId) {
       throw new BadRequestException('A match requires two distinct teams.');
+    }
+    const tournament = await this.prisma.tournament.findFirst({ where: { id: body.tournamentId, deletedAt: null } });
+    if (!tournament) throw new NotFoundException('Tournament not found.');
+    if (tournament.organizerId !== user.id && user.role !== RoleName.SUPER_ADMIN) {
+      throw new ForbiddenException('You can only schedule matches inside your own tournaments.');
     }
     const format = body.format ?? TournamentFormat.T20;
     return this.prisma.match.create({
@@ -148,9 +154,53 @@ export class MatchesController {
   }
 
   @Roles(RoleName.ORGANIZER, RoleName.SUPER_ADMIN)
+  @Patch(':id')
+  @ResponseMessage('Match updated successfully.')
+  async update(
+    @CurrentUser() user: AuthUser,
+    @Param('id') id: string,
+    @Body()
+    body: {
+      venue?: string;
+      scheduledAt?: string;
+      oversPerInnings?: number;
+      roundName?: string;
+      status?: MatchStatus;
+    },
+  ) {
+    const existing = await this.prisma.match.findFirst({
+      where: { id, deletedAt: null },
+      include: { tournament: { select: { organizerId: true } } },
+    });
+    if (!existing) throw new NotFoundException('Match not found.');
+    if (existing.tournament.organizerId !== user.id && user.role !== RoleName.SUPER_ADMIN) {
+      throw new ForbiddenException('You can only edit matches in your own tournaments.');
+    }
+    return this.prisma.match.update({
+      where: { id },
+      data: {
+        ...(body.venue ? { venue: body.venue.trim() } : {}),
+        ...(body.scheduledAt ? { scheduledAt: new Date(body.scheduledAt) } : {}),
+        ...(typeof body.oversPerInnings === 'number' ? { oversPerInnings: body.oversPerInnings } : {}),
+        ...(body.roundName !== undefined ? { roundName: body.roundName.trim() } : {}),
+        ...(body.status ? { status: body.status } : {}),
+      },
+      include: { teamA: true, teamB: true, tournament: true },
+    });
+  }
+
+  @Roles(RoleName.ORGANIZER, RoleName.SUPER_ADMIN)
   @Delete(':id')
   @ResponseMessage('Match archived.')
-  async remove(@Param('id') id: string) {
+  async remove(@CurrentUser() user: AuthUser, @Param('id') id: string) {
+    const existing = await this.prisma.match.findFirst({
+      where: { id, deletedAt: null },
+      include: { tournament: { select: { organizerId: true } } },
+    });
+    if (!existing) throw new NotFoundException('Match not found.');
+    if (existing.tournament.organizerId !== user.id && user.role !== RoleName.SUPER_ADMIN) {
+      throw new ForbiddenException('You can only archive matches in your own tournaments.');
+    }
     await this.prisma.match.update({ where: { id }, data: { deletedAt: new Date() } });
     return { deleted: true };
   }
