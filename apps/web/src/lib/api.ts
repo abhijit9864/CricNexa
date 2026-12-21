@@ -1,5 +1,14 @@
 import type { ApiResponse } from '@cricnexa/shared';
 
+export function getApiBaseUrl(): string {
+  if (typeof window !== 'undefined') {
+    const isLocalhost = ['localhost', '127.0.0.1'].includes(window.location.hostname);
+    // When accessed from a phone via HTTPS tunnel or public domain, use same-origin proxy (/api/v1)
+    if (!isLocalhost) return '/api/v1';
+  }
+  return process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001/api/v1';
+}
+
 export const API_BASE_URL =
   process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001/api/v1';
 
@@ -27,7 +36,7 @@ export async function apiFetch<T = unknown>(
         ? localStorage.getItem('cn_access_token')
         : null;
 
-  const res = await fetch(`${API_BASE_URL}${path}`, {
+  const res = await fetch(`${getApiBaseUrl()}${path}`, {
     ...rest,
     credentials: 'include',
     headers: {

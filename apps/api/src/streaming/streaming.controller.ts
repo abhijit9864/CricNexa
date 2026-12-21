@@ -1,4 +1,4 @@
-import { BadRequestException, Body, Controller, Delete, Get, NotFoundException, Param, Patch, Post } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Delete, ForbiddenException, Get, NotFoundException, Param, Patch, Post, Query } from '@nestjs/common';
 import { CameraSourceType, RoleName, StreamStatus } from '@cricnexa/database';
 import { PrismaService } from '../common/prisma.service';
 import { CryptoService } from '../common/crypto.service';
@@ -21,6 +21,84 @@ export class StreamingController {
   @ResponseMessage('Streaming provider configuration status retrieved.')
   getProviderStatus() {
     return resolveStreamingProvider().getStatus();
+  }
+
+  private signCameraToken(matchId: string, expiresAtMs: number): string {
+    const secret = process.env.JWT_ACCESS_SECRET || 'cricnexa-dev-access-secret-min-32-chars';
+    const payload = `${matchId}.${expiresAtMs}`;
+    const sig = this.crypto.hmacSha256(payload, secret).slice(0, 32);
+    return `${expiresAtMs}.${sig}`;
+  }
+
+  private verifyCameraToken(matchId: string, token?: string): boolean {
+    if (!token) return false;
+    const [expStr, sig] = token.split('.');
+    const expiresAtMs = Number(expStr);
+    if (!expiresAtMs || !sig || Date.now() > expiresAtMs) return false;
+    const secret = process.env.JWT_ACCESS_SECRET || 'cricnexa-dev-access-secret-min-32-chars';
+    const expected = this.crypto.hmacSha256(`${matchId}.${expiresAtMs}`, secret).slice(0, 32);
+    return this.crypto.timingSafeEqual(expected, sig);
+  }
+
+  /**
+   * Generates a secure 12-hour shareable mobile camera link for a match.
+   * Phone opens `/cam/[matchId]?key=<token>` with NO login required.
+   */
+  @Roles(RoleName.ORGANIZER, RoleName.SCORER, RoleName.SUPER_ADMIN)
+  @Post(':matchId/mobile-link')
+  @ResponseMessage('Mobile camera link generated.')
+  async generateMobileLink(@CurrentUser() user: AuthUser, @Param('matchId') matchId: string) {
+    const match = await this.prisma.match.findFirst({
+      where: { id: matchId, deletedAt: null },
+      include: { teamA: true, teamB: true, tournament: true },
+    });
+    if (!match) throw new NotFoundException('Match not found.');
+
+    const { plan } = await this.subscriptions.getActivePlanForUser(user.id);
+    if (plan.maxSimultaneousCameras <= 0 && user.role !== RoleName.SUPER_ADMIN) {
+      throw new ForbiddenException(
+        'Mobile camera streaming requires the Pro (₹199/mo) or Premium plan.',
+      );
+    }
+
+    const expiresAtMs = Date.now() + 12 * 60 * 60 * 1000; // 12 hours
+    const token = this.signCameraToken(matchId, expiresAtMs);
+    const path = `/cam/${matchId}?key=${encodeURIComponent(token)}`;
+
+    return {
+      matchId,
+      token,
+      path,
+      expiresAt: new Date(expiresAtMs).toISOString(),
+      matchTitle: `${match.teamA.name} vs ${match.teamB.name}`,
+      tournamentName: match.tournament.name,
+    };
+  }
+
+  /**
+   * Public verification endpoint called by the mobile phone when opening `/cam/[matchId]?key=...`.
+   */
+  @Public()
+  @Get(':matchId/mobile-link/verify')
+  @ResponseMessage('Mobile camera link verified.')
+  async verifyMobileLink(@Param('matchId') matchId: string, @Query('key') key?: string) {
+    const valid = this.verifyCameraToken(matchId, key);
+    if (!valid) {
+      throw new ForbiddenException('This mobile camera link is invalid or has expired. Generate a new link from Camera Studio.');
+    }
+    const match = await this.prisma.match.findFirst({
+      where: { id: matchId, deletedAt: null },
+      include: { teamA: { select: { name: true, shortName: true } }, teamB: { select: { name: true, shortName: true } }, tournament: { select: { name: true } } },
+    });
+    if (!match) throw new NotFoundException('Match not found.');
+    return {
+      valid: true,
+      matchId: match.id,
+      matchTitle: `${match.teamA.name} vs ${match.teamB.name}`,
+      teamAShort: match.teamA.shortName,
+      teamBShort: match.teamB.shortName,
+      tournamentName: match.tournament.name,
+    };
   }
 
   @Get(':matchId')

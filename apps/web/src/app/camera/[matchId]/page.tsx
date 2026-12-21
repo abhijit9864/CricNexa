@@ -3,21 +3,29 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
-import { Camera, Lock, Mic, MonitorPlay, Plus, Radio, Trash2, VideoOff } from 'lucide-react';
+import { QRCodeSVG } from 'qrcode.react';
+import {
+  Camera,
+  Check,
+  Copy,
+  ExternalLink,
+  Lock,
+  Mic,
+  MicOff,
+  QrCode,
+  Radio,
+  RefreshCw,
+  Smartphone,
+  Tv,
+  Wifi,
+} from 'lucide-react';
 import { DashboardShell } from '@/components/layout/DashboardShell';
 import { AlertBanner, Badge, Button, Card } from '@/components/ui/primitives';
 import { apiFetch } from '@/lib/api';
+import { getLiveSocket } from '@/lib/socket';
 
 interface StudioPayload {
   match: { id: string; teamA: string; teamB: string; tournament: string; status: string };
-  providerStatus: {
-    provider: string;
-    configured: boolean;
-    supportsWebRtc: boolean;
-    supportsRtmp: boolean;
-    supportsHls: boolean;
-    setupInstructions: string[];
-  };
   planCapabilities: {
     planCode: string;
     planName: string;
@@ -26,38 +34,52 @@ interface StudioPayload {
     allowHdStreaming: boolean;
     allowRecording: boolean;
   };
-  stream: {
-    id: string;
-    status: string;
-    activeSourceId?: string | null;
-    sources: Array<{
-      id: string;
-      label: string;
-      type: 'MOBILE_WEBRTC' | 'PRO_RTMP';
-      isPrimary: boolean;
-      status: string;
-      rtmpIngestUrl?: string | null;
-      hasStreamKey: boolean;
-      maskedStreamKey?: string | null;
-      resolution?: string | null;
-    }>;
-  };
 }
+
+interface MobileLinkData {
+  matchId: string;
+  token: string;
+  path: string;
+  expiresAt: string;
+  matchTitle: string;
+}
+
+const RTC_CONFIG: RTCConfiguration = {
+  iceServers: [
+    { urls: 'stun:stun.l.google.com:19302' },
+    { urls: 'stun:stun1.l.google.com:19302' },
+  ],
+};
 
 export default function CameraStudioPage() {
   const { matchId } = useParams<{ matchId: string }>();
   const [studio, setStudio] = useState<StudioPayload | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
-  const [label, setLabel] = useState('Main Pitch Camera');
-  const [sourceType, setSourceType] = useState<'MOBILE_WEBRTC' | 'PRO_RTMP'>('MOBILE_WEBRTC');
-  const [resolution, setResolution] = useState('720p');
 
-  // Local browser preview state (never pretends to broadcast without a provider!)
-  const videoRef = useRef<HTMLVideoElement | null>(null);
-  const [streamObj, setStreamObj] = useState<MediaStream | null>(null);
-  const [facingMode, setFacingMode] = useState<'environment' | 'user'>('environment');
+  // Mobile Camera Link + QR state
+  const [mobileLink, setMobileLink] = useState<MobileLinkData | null>(null);
+  const [linkLoading, setLinkLoading] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const [baseUrlOverride, setBaseUrlOverride] = useState('');
+  const [remoteCameraLive, setRemoteCameraLive] = useState(false);
+
+  // Laptop webcam fallback state
+  const [label, setLabel] = useState('Laptop Camera');
+  const [micEnabled, setMicEnabled] = useState(true);
   const [previewActive, setPreviewActive] = useState(false);
+  const [isLive, setIsLive] = useState(false);
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const streamRef = useRef<MediaStream | null>(null);
+  const peersRef = useRef<Map<string, RTCPeerConnection>>(new Map());
+  const isLiveRef = useRef(false);
+
+  useEffect(() => {
+    isLiveRef.current = isLive;
+    if (typeof window !== 'undefined') {
+      setBaseUrlOverride(window.location.origin);
+    }
+  }, [isLive]);
 
   const load = useCallback(async () => {
     try {
@@ -68,71 +90,143 @@ export default function CameraStudioPage() {
     }
   }, [matchId]);
 
+  const generateLink = useCallback(async () => {
+    setLinkLoading(true);
+    setError(null);
+    try {
+      const res = await apiFetch<MobileLinkData>(`/streaming/${matchId}/mobile-link`, {
+        method: 'POST',
+      });
+      setMobileLink(res.data ?? null);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not generate mobile camera link.');
+    } finally {
+      setLinkLoading(false);
+    }
+  }, [matchId]);
+
   useEffect(() => {
     load();
-    return () => {
-      if (streamObj) streamObj.getTracks().forEach((t) => t.stop());
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [load]);
+
+  const canStream = Boolean(studio && studio.planCapabilities.maxSimultaneousCameras > 0);
+
+  // Auto-generate shareable link once Pro/Premium plan loads
+  useEffect(() => {
+    if (canStream && !mobileLink && !linkLoading) {
+      generateLink();
+    }
+  }, [canStream, mobileLink, linkLoading, generateLink]);
+
+  useEffect(() => {
+    const socket = getLiveSocket();
+    socket.emit('joinMatch', { matchId });
+
+    const onCameraStatus = (payload: { matchId: string; isLive: boolean }) => {
+      if (payload.matchId === matchId) {
+        setRemoteCameraLive(payload.isLive);
+      }
+    };
+    const onViewerJoined = async (payload: { matchId: string; viewerSocketId: string }) => {
+      if (payload.matchId !== matchId || !streamRef.current || !isLiveRef.current) return;
+      const pc = new RTCPeerConnection(RTC_CONFIG);
+      peersRef.current.set(payload.viewerSocketId, pc);
+      streamRef.current.getTracks().forEach((t) => pc.addTrack(t, streamRef.current!));
+      pc.onicecandidate = (e) => {
+        if (e.candidate) {
+          socket.emit('webrtc:ice', { targetSocketId: payload.viewerSocketId, matchId, candidate: e.candidate });
+        }
+      };
+      const offer = await pc.createOffer();
+      await pc.setLocalDescription(offer);
+      socket.emit('webrtc:offer', { targetSocketId: payload.viewerSocketId, matchId, sdp: offer });
+    };
+    const onAnswer = async (payload: { fromSocketId: string; matchId: string; sdp: RTCSessionDescriptionInit }) => {
+      const pc = peersRef.current.get(payload.fromSocketId);
+      if (pc && pc.signalingState !== 'stable') {
+        await pc.setRemoteDescription(new RTCSessionDescription(payload.sdp)).catch(() => {});
+      }
+    };
+    const onIce = async (payload: { fromSocketId: string; matchId: string; candidate: RTCIceCandidateInit }) => {
+      const pc = peersRef.current.get(payload.fromSocketId);
+      if (pc) await pc.addIceCandidate(new RTCIceCandidate(payload.candidate)).catch(() => {});
+    };
+
+    socket.on('camera:status', onCameraStatus);
+    socket.on('viewer:joined', onViewerJoined);
+    socket.on('webrtc:answer', onAnswer);
+    socket.on('webrtc:ice', onIce);
+
+    return () => {
+      socket.off('camera:status', onCameraStatus);
+      socket.off('viewer:joined', onViewerJoined);
+      socket.off('webrtc:answer', onAnswer);
+      socket.off('webrtc:ice', onIce);
+      for (const pc of peersRef.current.values()) pc.close();
+      peersRef.current.clear();
+      if (isLiveRef.current) socket.emit('camera:stop', { matchId });
+      if (streamRef.current) streamRef.current.getTracks().forEach((t) => t.stop());
+    };
+  }, [matchId]);
+
+  const fullMobileUrl = mobileLink
+    ? `${(baseUrlOverride || (typeof window !== 'undefined' ? window.location.origin : 'http://localhost:3000')).replace(/\/$/, '')}${mobileLink.path}`
+    : '';
+
+  const copyLink = async () => {
+    if (!fullMobileUrl) return;
+    try {
+      await navigator.clipboard.writeText(fullMobileUrl);
+      setCopied(true);
+      setNotice('Mobile camera link copied! Open it on your phone (via HTTPS) and tap Allow Camera.');
+      setTimeout(() => setCopied(false), 2500);
+    } catch {
+      // ignore
+    }
+  };
 
   const startLocalPreview = async () => {
     setError(null);
     try {
-      if (streamObj) streamObj.getTracks().forEach((t) => t.stop());
-      const media = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode },
-        audio: true,
-      });
-      setStreamObj(media);
+      let media: MediaStream;
+      try {
+        media = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
+      } catch {
+        media = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+      }
+      media.getAudioTracks().forEach((t) => (t.enabled = micEnabled));
+      streamRef.current = media;
       setPreviewActive(true);
       if (videoRef.current) videoRef.current.srcObject = media;
+      return media;
     } catch (err) {
-      setError(err instanceof Error ? `Camera permission denied or unavailable: ${err.message}` : 'Camera access failed.');
+      setError(
+        err instanceof Error
+          ? `No webcam found on this PC (${err.message}). Use the Mobile Camera Link / QR Code above instead!`
+          : 'No camera found on this device.',
+      );
+      return null;
     }
   };
 
-  const stopLocalPreview = () => {
-    if (streamObj) streamObj.getTracks().forEach((t) => t.stop());
-    setStreamObj(null);
-    setPreviewActive(false);
-    if (videoRef.current) videoRef.current.srcObject = null;
+  const goLiveLaptop = async () => {
+    let media = streamRef.current;
+    if (!media) {
+      media = await startLocalPreview();
+      if (!media) return;
+    }
+    setIsLive(true);
+    isLiveRef.current = true;
+    getLiveSocket().emit('camera:goLive', { matchId, label });
+    setNotice('Laptop webcam is LIVE on TV Mode!');
   };
 
-  const addSource = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setError(null);
-    setNotice(null);
-    try {
-      await apiFetch(`/streaming/${matchId}/sources`, {
-        method: 'POST',
-        body: JSON.stringify({ label, type: sourceType, resolution }),
-      });
-      setNotice('Camera source registered successfully.');
-      await load();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not register camera source.');
-    }
-  };
-
-  const switchPrimary = async (sourceId: string) => {
-    setError(null);
-    try {
-      await apiFetch(`/streaming/${matchId}/sources/${sourceId}/primary`, { method: 'PATCH' });
-      setNotice('Primary camera angle switched.');
-      await load();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not switch camera.');
-    }
-  };
-
-  const removeSource = async (sourceId: string) => {
-    try {
-      await apiFetch(`/streaming/${matchId}/sources/${sourceId}`, { method: 'DELETE' });
-      await load();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not remove source.');
-    }
+  const stopLaptop = () => {
+    for (const pc of peersRef.current.values()) pc.close();
+    peersRef.current.clear();
+    setIsLive(false);
+    isLiveRef.current = false;
+    getLiveSocket().emit('camera:stop', { matchId });
   };
 
   return (
@@ -140,9 +234,18 @@ export default function CameraStudioPage() {
       title="Camera Studio"
       subtitle={studio ? `${studio.match.teamA} vs ${studio.match.teamB} · ${studio.match.tournament}` : 'Broadcast Control'}
       actions={
-        <Link href={`/scoring/${matchId}`}>
-          <Button size="sm" variant="outline"><Radio className="h-3.5 w-3.5" /> Scoring Desk</Button>
-        </Link>
+        <div className="flex items-center gap-2">
+          <Link href={`/scoreboard/${matchId}`} target="_blank">
+            <Button size="sm" variant="primary">
+              <Tv className="h-3.5 w-3.5" /> Open TV Mode <ExternalLink className="h-3 w-3" />
+            </Button>
+          </Link>
+          <Link href={`/scoring/${matchId}`}>
+            <Button size="sm" variant="outline">
+              <Radio className="h-3.5 w-3.5" /> Scoring
+            </Button>
+          </Link>
+        </div>
       }
     >
       {error && <div className="mb-4"><AlertBanner tone="error" message={error} /></div>}
@@ -150,156 +253,160 @@ export default function CameraStudioPage() {
 
       {studio && (
         <div className="space-y-6">
-          {/* Honest Provider Configuration Banner */}
-          {!studio.providerStatus.configured && (
-            <div className="rounded-2xl border border-rose bg-cream-sand/80 p-5">
-              <div className="flex items-start gap-3">
-                <VideoOff className="h-5 w-5 text-crimson shrink-0 mt-0.5" />
-                <div>
-                  <h3 className="font-bold text-burgundy">Streaming Provider Not Configured (Honest Setup Mode)</h3>
-                  <p className="text-sm text-charcoal-muted mt-1">
-                    No managed streaming credentials are currently set. Browser camera preview works on your device, but live WebRTC/RTMP/HLS broadcasting to spectators is disabled until configured. CricNexa never fakes a live video feed.
+          {/* Plan Status Strip */}
+          <Card className="p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-burgundy text-cream border-burgundy">
+            <div>
+              <div className="flex items-center gap-2 flex-wrap">
+                <Badge variant="rose">{studio.planCapabilities.planName} Plan</Badge>
+                <span className="text-xs text-cream/85 inline-flex items-center gap-1.5">
+                  <Wifi className="h-3.5 w-3.5 text-rose" />
+                  {canStream
+                    ? 'Open the Mobile Camera Link on your phone → Live video appears directly on TV Mode!'
+                    : 'Upgrade to Pro (₹199/mo) to generate Mobile Camera Links & broadcast to TV Mode'}
+                </span>
+              </div>
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              {remoteCameraLive && <Badge variant="live">CAMERA LIVE</Badge>}
+              {!canStream && (
+                <Link href="/subscriptions">
+                  <Button variant="cream" size="sm">
+                    <Lock className="h-3.5 w-3.5" /> Upgrade to Pro (₹199)
+                  </Button>
+                </Link>
+              )}
+            </div>
+          </Card>
+
+          {/* MAIN FEATURE: Shareable Mobile Camera Link + QR Code */}
+          {canStream && (
+            <Card className="p-6 border-2 border-rose/60 shadow-elevated">
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
+                <div className="lg:col-span-8 space-y-4">
+                  <div className="flex items-center gap-2.5 flex-wrap">
+                    <div className="h-9 w-9 rounded-xl bg-burgundy text-white flex items-center justify-center shrink-0">
+                      <Smartphone className="h-4 w-4" />
+                    </div>
+                    <div>
+                      <h2 className="text-lg font-extrabold text-burgundy">
+                        Mobile Camera Link (No App, No Login Needed)
+                      </h2>
+                      <p className="text-xs text-charcoal-muted">
+                        Scan the QR code or send this link to your ground phone. Tap <strong>Allow Camera &amp; Go Live</strong> and the video instantly shows on <strong>TV Mode</strong> with the live score bar.
+                      </p>
+                    </div>
+                  </div>
+
+                  {mobileLink && (
+                    <>
+                      <div className="flex flex-col sm:flex-row gap-2">
+                        <input
+                          readOnly
+                          value={fullMobileUrl}
+                          className="cn-input font-mono text-xs bg-cream-card"
+                          onFocus={(e) => e.target.select()}
+                        />
+                        <Button size="sm" onClick={copyLink} className="shrink-0">
+                          {copied ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
+                          {copied ? 'Copied!' : 'Copy Link'}
+                        </Button>
+                        <Button size="sm" variant="outline" loading={linkLoading} onClick={generateLink} className="shrink-0">
+                          <RefreshCw className="h-3.5 w-3.5" /> New Link
+                        </Button>
+                      </div>
+
+                      <div className="rounded-xl bg-cream-card border border-cream-border px-4 py-3 text-xs text-charcoal-muted space-y-2">
+                        <div className="flex flex-col sm:flex-row sm:items-center gap-2">
+                          <label className="font-bold text-burgundy shrink-0">Phone Domain / HTTPS URL:</label>
+                          <input
+                            value={baseUrlOverride}
+                            onChange={(e) => setBaseUrlOverride(e.target.value)}
+                            placeholder="https://your-tunnel.trycloudflare.com"
+                            className="cn-input py-1.5 text-xs font-mono"
+                          />
+                        </div>
+                        <p className="text-[11px] text-charcoal-light">
+                          Mobile browsers require <strong>https://</strong> for camera permission. On your live domain this works automatically. For local testing on your phone, run{' '}
+                          <code className="text-burgundy bg-white px-1.5 py-0.5 rounded border border-cream-border">
+                            npx cloudflared tunnel --url http://localhost:3000
+                          </code>{' '}
+                          and paste that HTTPS URL above.
+                        </p>
+                      </div>
+                    </>
+                  )}
+                </div>
+
+                {/* Real Offline SVG QR Code */}
+                <div className="lg:col-span-4 flex flex-col items-center justify-center rounded-2xl border border-cream-border bg-white p-5">
+                  {fullMobileUrl ? (
+                    <>
+                      <QRCodeSVG
+                        value={fullMobileUrl}
+                        size={172}
+                        fgColor="#421C27"
+                        bgColor="#FFFFFF"
+                        level="M"
+                      />
+                      <p className="mt-3 text-xs font-bold text-burgundy flex items-center gap-1.5">
+                        <QrCode className="h-3.5 w-3.5 text-crimson" /> Scan with Phone Camera
+                      </p>
+                      <p className="text-[11px] text-charcoal-light mt-0.5">Valid for 12 hours · This match only</p>
+                    </>
+                  ) : (
+                    <div className="h-44 flex items-center justify-center text-xs text-charcoal-muted">
+                      Generating QR code...
+                    </div>
+                  )}
+                </div>
+              </div>
+            </Card>
+          )}
+
+          {/* Optional: Use This Laptop's Webcam Directly */}
+          <Card className="p-5">
+            <div className="flex items-center justify-between flex-wrap gap-2 mb-3">
+              <h2 className="text-sm font-bold text-burgundy flex items-center gap-2">
+                <Camera className="h-4 w-4 text-crimson" /> Optional: Use This Device&apos;s Own Webcam
+              </h2>
+              <Badge variant={isLive ? 'live' : previewActive ? 'burgundy' : 'muted'}>
+                {isLive ? 'LIVE' : previewActive ? 'PREVIEW' : 'OFFLINE'}
+              </Badge>
+            </div>
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-center">
+              <div className="lg:col-span-5 aspect-video rounded-xl bg-charcoal overflow-hidden flex items-center justify-center">
+                <video ref={videoRef} autoPlay playsInline muted className={`h-full w-full object-cover ${previewActive ? 'block' : 'hidden'}`} />
+                {!previewActive && (
+                  <p className="text-xs text-cream/65 px-4 text-center">
+                    Only needed if this laptop has a built-in/USB webcam.
                   </p>
-                  <ol className="list-decimal list-inside text-xs text-charcoal-muted mt-3 space-y-1">
-                    {studio.providerStatus.setupInstructions.map((step) => (
-                      <li key={step}>{step}</li>
-                    ))}
-                  </ol>
+                )}
+              </div>
+              <div className="lg:col-span-7 space-y-3">
+                <input
+                  className="cn-input text-xs max-w-xs"
+                  value={label}
+                  onChange={(e) => setLabel(e.target.value)}
+                  placeholder="Laptop Camera"
+                />
+                <div className="flex flex-wrap gap-2">
+                  {!isLive ? (
+                    <Button size="sm" onClick={goLiveLaptop} disabled={!canStream}>
+                      <Radio className="h-3.5 w-3.5" /> Go Live (Webcam)
+                    </Button>
+                  ) : (
+                    <Button size="sm" variant="danger" onClick={stopLaptop}>
+                      Stop Webcam
+                    </Button>
+                  )}
+                  <Button size="sm" variant="outline" onClick={() => setMicEnabled((m) => !m)}>
+                    {micEnabled ? <Mic className="h-3.5 w-3.5" /> : <MicOff className="h-3.5 w-3.5" />}
+                    {micEnabled ? 'Mic On' : 'Muted'}
+                  </Button>
                 </div>
               </div>
             </div>
-          )}
-
-          {/* Plan Enforcement Banner */}
-          <Card className="p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-burgundy text-cream border-burgundy">
-            <div>
-              <div className="flex items-center gap-2">
-                <Badge variant="rose">{studio.planCapabilities.planName} Plan</Badge>
-                <span className="text-xs text-cream/80">
-                  Max Cameras: <strong>{studio.planCapabilities.maxSimultaneousCameras}</strong> · Angle Switching:{' '}
-                  <strong>{studio.planCapabilities.allowCameraSwitching ? 'Enabled' : 'Premium Only'}</strong>
-                </span>
-              </div>
-              <p className="text-xs text-cream/75 mt-1">
-                Camera access limits are enforced strictly on the backend API.
-              </p>
-            </div>
-            {studio.planCapabilities.maxSimultaneousCameras === 0 && (
-              <Link href="/subscriptions">
-                <Button variant="cream" size="sm"><Lock className="h-3.5 w-3.5" /> Upgrade to Pro</Button>
-              </Link>
-            )}
           </Card>
-
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-            {/* Local Mobile / Browser Camera Preview */}
-            <Card className="p-5 lg:col-span-7">
-              <div className="flex items-center justify-between mb-4">
-                <h2 className="text-base font-bold text-burgundy flex items-center gap-2">
-                  <Camera className="h-4 w-4 text-crimson" /> Device Camera Preview (WebRTC Ready)
-                </h2>
-                <Badge variant={previewActive ? 'live' : 'muted'}>{previewActive ? 'PREVIEW ON' : 'OFFLINE'}</Badge>
-              </div>
-
-              <div className="aspect-video rounded-2xl bg-charcoal overflow-hidden relative flex items-center justify-center">
-                <video ref={videoRef} autoPlay playsInline muted className={`h-full w-full object-cover ${previewActive ? 'block' : 'hidden'}`} />
-                {!previewActive && (
-                  <div className="text-center px-6">
-                    <Camera className="h-10 w-10 text-rose/60 mx-auto mb-2" />
-                    <p className="text-sm text-cream/80 font-semibold">Camera Preview Inactive</p>
-                    <p className="text-xs text-cream/55 mt-1">Grant browser camera &amp; mic access to test framing.</p>
-                  </div>
-                )}
-              </div>
-
-              <div className="mt-4 flex flex-wrap items-center gap-2">
-                {!previewActive ? (
-                  <Button size="sm" onClick={startLocalPreview}>Start Camera Preview</Button>
-                ) : (
-                  <Button size="sm" variant="danger" onClick={stopLocalPreview}>Stop Preview</Button>
-                )}
-                <Button
-                  size="sm"
-                  variant="outline"
-                  onClick={() => setFacingMode((m) => (m === 'environment' ? 'user' : 'environment'))}
-                >
-                  Camera: {facingMode === 'environment' ? 'Rear' : 'Front'}
-                </Button>
-                <span className="text-xs text-charcoal-light inline-flex items-center gap-1 ml-auto">
-                  <Mic className="h-3.5 w-3.5" /> Mic follows browser permissions
-                </span>
-              </div>
-            </Card>
-
-            {/* Register Sources & Multi-Cam Switcher */}
-            <div className="lg:col-span-5 space-y-5">
-              <Card className="p-5">
-                <h2 className="text-base font-bold text-burgundy flex items-center gap-2 mb-4">
-                  <MonitorPlay className="h-4 w-4 text-crimson" /> Add Camera Source
-                </h2>
-                <form onSubmit={addSource} className="space-y-3">
-                  <div>
-                    <label className="cn-label">Camera Label</label>
-                    <input required className="cn-input text-xs" value={label} onChange={(e) => setLabel(e.target.value)} placeholder="Bowler End Cam" />
-                  </div>
-                  <div className="grid grid-cols-2 gap-3">
-                    <div>
-                      <label className="cn-label">Connection Mode</label>
-                      <select className="cn-input text-xs" value={sourceType} onChange={(e) => setSourceType(e.target.value as 'MOBILE_WEBRTC' | 'PRO_RTMP')}>
-                        <option value="MOBILE_WEBRTC">Mobile WebRTC</option>
-                        <option value="PRO_RTMP">Pro RTMP Encoder</option>
-                      </select>
-                    </div>
-                    <div>
-                      <label className="cn-label">Resolution</label>
-                      <select className="cn-input text-xs" value={resolution} onChange={(e) => setResolution(e.target.value)}>
-                        <option value="720p">720p Standard</option>
-                        <option value="1080p">1080p HD (Premium)</option>
-                      </select>
-                    </div>
-                  </div>
-                  <Button type="submit" size="sm" className="w-full" disabled={studio.planCapabilities.maxSimultaneousCameras === 0}>
-                    <Plus className="h-3.5 w-3.5" /> Register Camera Source
-                  </Button>
-                </form>
-              </Card>
-
-              <Card className="p-5">
-                <h2 className="text-base font-bold text-burgundy mb-3">
-                  Registered Sources ({studio.stream.sources.length}/{studio.planCapabilities.maxSimultaneousCameras})
-                </h2>
-                {studio.stream.sources.length === 0 ? (
-                  <p className="text-xs text-charcoal-muted">No camera sources registered yet.</p>
-                ) : (
-                  <div className="space-y-2.5">
-                    {studio.stream.sources.map((s) => (
-                      <div key={s.id} className="rounded-xl border border-cream-border bg-cream-card p-3">
-                        <div className="flex items-center justify-between gap-2">
-                          <div>
-                            <p className="text-sm font-bold text-burgundy">{s.label}</p>
-                            <p className="text-[11px] text-charcoal-light">{s.type.replace('_', ' ')} · {s.resolution || '720p'}</p>
-                          </div>
-                          <div className="flex items-center gap-1.5">
-                            {s.isPrimary ? <Badge variant="burgundy">MAIN</Badge> : (
-                              <Button size="sm" variant="outline" onClick={() => switchPrimary(s.id)}>Set Main</Button>
-                            )}
-                            <button onClick={() => removeSource(s.id)} className="text-charcoal-light hover:text-crimson p-1">
-                              <Trash2 className="h-3.5 w-3.5" />
-                            </button>
-                          </div>
-                        </div>
-                        {s.rtmpIngestUrl && (
-                          <p className="text-[11px] text-charcoal-muted mt-2 font-mono break-all">
-                            RTMP: {s.rtmpIngestUrl} · Key: {s.maskedStreamKey}
-                          </p>
-                        )}
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </Card>
-            </div>
-          </div>
         </div>
       )}
     </DashboardShell>
